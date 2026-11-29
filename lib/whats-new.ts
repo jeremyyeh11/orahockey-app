@@ -27,6 +27,17 @@ export type WhatsNewViewer = { isAdmin: boolean; fineManager: boolean }
 
 export const RELEASES: Release[] = [
   {
+    id: '2026-11-home-screen',
+    date: '2026-11-29',
+    items: [
+      {
+        title: 'Put ORA Hockey on your home screen',
+        body: 'Profile → Add to home screen shows the steps for iPhone and Android. Then open the app in one tap from its icon.',
+        image: '/whats-new/2026-11-home-screen/steps.png',
+      },
+    ],
+  },
+  {
     id: '2026-11-update-later',
     date: '2026-11-28',
     items: [
