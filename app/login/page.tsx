@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { CLUB_NAME, LEAGUE } from '@/lib/constants'
@@ -158,6 +159,12 @@ export default function LoginPage() {
             Forgot your password? Ask your coach or manager for a reset link.
           </p>
         </form>
+
+        <p className="mt-5 text-center text-xs">
+          <Link href="/add-to-home-screen" className="text-slate-400 underline-offset-4 transition hover:text-white hover:underline">
+            Add ORA Hockey to your home screen
+          </Link>
+        </p>
       </div>
     </main>
   )

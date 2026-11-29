@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import Modal from '@/components/Modal'
 import SignOutButton from '@/components/SignOutButton'
@@ -199,6 +200,12 @@ export default function MyProfile({ data }: { data: MyProfileData }) {
                   What&apos;s new
                 </button>
               </div>
+              <Link
+                href="/add-to-home-screen"
+                className="liga-button liga-button-secondary flex w-full items-center justify-center rounded-2xl border px-4 py-3 text-sm font-semibold text-slate-300 transition hover:text-white"
+              >
+                Add to home screen
+              </Link>
               <SignOutButton />
             </div>
           </div>

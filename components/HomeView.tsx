@@ -11,6 +11,7 @@ import { isScheduled } from '@/lib/event-status'
 import { PHASE_LABEL, records, seasonPhase, seasonTitle } from '@/lib/season'
 import CloseSeasonPanel from '@/app/admin/dashboard/CloseSeasonPanel'
 import HomeRsvp from '@/components/HomeRsvp'
+import HomeScreenBanner from '@/components/HomeScreenBanner'
 import { RespondBy } from '@/components/RespondBy'
 import { myRespondBy } from '@/lib/fines'
 import type { MyStatus } from '@/components/EventRow'
@@ -294,6 +295,8 @@ export async function HomeView({ basePath }: { basePath: '/dashboard' | '/admin'
         </div>
         {jersey != null && <span className="liga-meta shrink-0 pb-1 text-slate-500">#{jersey}</span>}
       </div>
+
+      <HomeScreenBanner />
 
       {/* Desktop (lg+): season record, next up and recent activity on the left, your stats on the right */}
       <div className="liga-home-layout lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start lg:gap-6">

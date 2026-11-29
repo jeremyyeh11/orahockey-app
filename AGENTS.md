@@ -40,6 +40,8 @@ app/
   auth/callback/            Supabase PKCE code exchange
   auth/confirm/             Invite/reset link landing; button-gated so link previews can't use up the token
   auth/set-password/        Password setup after an invite or reset
+  add-to-home-screen/       Public how-to for adding the app to a phone's home screen; linked from login, Profile
+                            and Home's HomeScreenBanner (phones only, hidden once installed, ✕ remembered per device)
   admin/                    Admin area: AdminShell + Home (dashboard/), Schedule, Polls, Squad (team/), Fines, Profile
   dashboard/                Player area: DashboardShell + the same six tabs
 components/
