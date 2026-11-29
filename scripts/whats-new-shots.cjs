@@ -34,14 +34,6 @@ async function toMonthWithUnpaidFines(page) {
 }
 
 const SHOTS = {
-  // The page is public, so any account works (admin/admin on a dev server)
-  '2026-11-home-screen': [
-    {
-      name: 'steps',
-      path: '/add-to-home-screen',
-      clip: ['h1', 'section:has(h2:has-text("iPhone"))'],
-    },
-  ],
   // '2026-11-update-later' isn't here: its shots need a click on Update later, which would change a real RSVP.
   // They were taken from the Schedule row components rendered with demo data instead.
   // Sign in as a Finemaster (or the superadmin) for the + Fine and Delete shots.
