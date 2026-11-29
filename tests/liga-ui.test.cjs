@@ -233,7 +233,7 @@ test('season switcher: header dropdown on desktop, pinned tabs on touch layouts,
   assert.match(switcher, /document\.cookie = `\$\{SEASON_COOKIE\}=\$\{encodeURIComponent\(season\.label\)\}; path=\/; samesite=lax`/, 'session cookie — fresh visits open the current season')
   assert.match(switcher, /startTransition\(\(\) => router\.refresh\(\)\)/, 'server pages re-render for the new season')
   for (const area of ['admin', 'dashboard']) {
-    assert.match(read(`app/${area}/layout.tsx`), /const \[seasonNav, viewer\] = await Promise\.all\(\[getSeasonNav\(\), getViewerRole\(\)\]\)[\s\S]*seasonNav=\{seasonNav\}/, `${area} layout loads seasons on the server`)
+    assert.match(read(`app/${area}/layout.tsx`), /const \[seasonNav, viewer, onboarding\] = await Promise\.all\(\[getSeasonNav\(\), getViewerRole\(\), getOnboarding\(\)\]\)[\s\S]*seasonNav=\{seasonNav\}/, `${area} layout loads seasons on the server`)
   }
 })
 
@@ -330,6 +330,27 @@ test('RSVP: "Update later" (stored as maybe), and an optional reason box under t
   const migration = read('supabase/migrations/033_attendance_reason.sql')
   assert.match(migration, /if new\.status <> 'not_attending' then\s+new\.reason := null;/)
   assert.match(read('app/dashboard/schedule/actions.ts'), /export const setOutReason = action[\s\S]*?\.eq\('status', 'not_attending'\)/)
+})
+
+test('anyone can copy who still needs to reply (event) or vote (open poll) to chase them', () => {
+  // A heading line, then one preferred name per line
+  assert.match(read('lib/chase.ts'), /return \[`\$\{heading\}:`, \.\.\.names\]\.join\('\\n'\)/)
+  // Event details: top of Attendance, above Your response — everyone (not admin-gated), while replies are open
+  const detail = read('components/EventDetailModal.tsx')
+  assert.match(detail, /\{ label: NO_REPLY, players: noResponse\.map\(\(p\) => \(\{ id: p\.id, name: preferredName\(p\) \}\)\) \}/)
+  assert.match(
+    detail,
+    /\{!readOnly && !off && \(\s*<div className="mb-4">\s*\{\/\*[^*]*\*\/\}\s*\{noReply\.length > 0 && \(\s*<CopyNamesButton\s+label="Hasn't responded"\s+title="Copy who hasn't responded, for WhatsApp"\s+text=\{chaseText\(`Still need replies for \$\{fmtDate\(dateStr\)\} · \$\{title\}`, noReply\.map\(\(p\) => p\.name\)\)\}[\s\S]*?Your response/
+  )
+  // Polls: the card's top row, left of Active — open polls only
+  const polls = read('components/PollsClient.tsx')
+  assert.match(polls, /const chase = open && notVoted\.length > 0 \? chaseText\(`Still need votes for "\$\{poll\.question\}"`, notVoted\) : null/)
+  assert.match(polls, /\{chase && <CopyNamesButton label="Hasn't voted" title="Copy who hasn't voted, for WhatsApp" text=\{chase\} \/>\}\s*\{admin && poll\.is_active && \(\s*<span className="liga-status-label/)
+  // Copy icon + short label, styled like the Fines tab's copy button
+  const button = read('components/CopyNamesButton.tsx')
+  assert.match(button, /navigator\.clipboard\.writeText\(text\)/)
+  assert.match(button, /className=\{`liga-button liga-button-secondary liga-copy-names inline-flex items-center gap-1\.5 rounded-lg border px-3 py-1\.5 text-xs font-semibold/)
+  assert.match(button, /\{copied \? <CheckIcon [^>]*\/> : <CopyIcon [^>]*\/>\}\s*\{copied \? 'Copied' : label\}/, 'copy icon + label; tick + Copied once copied')
 })
 
 test('admins cancel or postpone events instead of deleting them; those count for nothing', () => {

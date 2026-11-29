@@ -3,9 +3,11 @@
 import { useState, useTransition } from 'react'
 import { ReadEditModal } from './ReadEditModal'
 import { preferredName } from '@/lib/names'
-import { fmtDateTime, fmtDateTimeRange, fmtReport, toDatetimeLocal, toTimeLocal, fromDatetimeLocal } from '@/lib/format'
+import { fmtDate, fmtDateTime, fmtDateTimeRange, fmtReport, toDatetimeLocal, toTimeLocal, fromDatetimeLocal } from '@/lib/format'
+import { chaseText } from '@/lib/chase'
+import { CopyNamesButton } from './CopyNamesButton'
 import type { EventInput, GameInput, TrainingInput } from '@/app/admin/schedule/actions'
-import { eventEnd, eventFinesEnabled, eventId, eventLocation, eventNotes, eventReportMinutes, eventRespondBy, eventStatus, eventStatusReason, eventTitle, STATUS_CLS, type EventItem } from './EventRow'
+import { eventEnd, eventFinesEnabled, eventId, eventMyRespondBy, eventLocation, eventNotes, eventReportMinutes, eventRespondBy, eventStatus, eventStatusReason, eventTitle, STATUS_CLS, type EventItem } from './EventRow'
 import { EventStatusControls } from './EventStatusControls'
 import { FINE_AMOUNT, FINE_KIND_NOUN, RSVP_LABEL, type FineReason } from '@/lib/fines'
 import { OutReason } from './OutReason'
@@ -113,6 +115,8 @@ const RESULT_BADGE: Record<string, { label: string; cls: string }> = {
 }
 
 
+const NO_REPLY = "Hasn't responded"
+
 type BreakdownGroup = { label: string; players: { id: string; name: string; at?: string; reason?: string | null }[] }
 
 function buildBreakdown(
@@ -144,7 +148,7 @@ function buildBreakdown(
     { label: 'Attending', players: groups.attending.map((p) => ({ id: p.id, name: preferredName(p), at: p.at })) },
     { label: RSVP_LABEL.maybe, players: groups.maybe.map((p) => ({ id: p.id, name: preferredName(p), at: p.at })) },
     { label: 'Not attending', players: groups.not_attending.map((p) => ({ id: p.id, name: preferredName(p), at: p.at, reason: p.reason })) },
-    { label: "Hasn't responded", players: noResponse.map((p) => ({ id: p.id, name: preferredName(p) })) },
+    { label: NO_REPLY, players: noResponse.map((p) => ({ id: p.id, name: preferredName(p) })) },
   ].filter((g) => g.players.length > 0)
 }
 
@@ -236,6 +240,7 @@ export function EventDetailModal({
   const endIso = eventEnd(currentItem)
   const editEnd = endIso ? toTimeLocal(endIso) : ''
   const breakdown = buildBreakdown(attendanceBySession[sessionId], roster)
+  const noReply = breakdown.find((g) => g.label === NO_REPLY)?.players ?? []
   // Reply times: open seasons only (archived ones carry import times)
   const showTimes = !readOnly && breakdown.some((g) => g.players.some((p) => p.at))
 
@@ -550,9 +555,18 @@ export function EventDetailModal({
           >
             {!readOnly && !off && (
             <div className="mb-4">
-              {eventRespondBy(currentItem) &&
-                (!localMyStatus || new Date(eventRespondBy(currentItem)!).getTime() > new Date(now).getTime()) && (
-                  <RespondBy respondBy={eventRespondBy(currentItem)} finesEnabled={eventFinesEnabled(currentItem)} now={now} countdownOnly className="mb-3" />
+              {/* Copy who still needs to reply, to chase them in a group chat — everyone, while replies are open */}
+              {noReply.length > 0 && (
+                <CopyNamesButton
+                  label="Hasn't responded"
+                  title="Copy who hasn't responded, for WhatsApp"
+                  text={chaseText(`Still need replies for ${fmtDate(dateStr)} · ${title}`, noReply.map((p) => p.name))}
+                  className="mb-3 w-full justify-center"
+                />
+              )}
+              {eventMyRespondBy(currentItem, localMyStatus) &&
+                (!localMyStatus || new Date(eventMyRespondBy(currentItem, localMyStatus)!).getTime() > new Date(now).getTime()) && (
+                  <RespondBy respondBy={eventMyRespondBy(currentItem, localMyStatus)} finesEnabled={eventFinesEnabled(currentItem)} now={now} countdownOnly className="mb-3" />
                 )}
               <div className="mb-2 text-[11px] font-medium text-slate-500">Your response</div>
               <div className="flex gap-2">

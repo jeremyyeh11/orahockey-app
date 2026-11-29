@@ -22,7 +22,7 @@ function load(file, cache = new Map()) {
   return mod.exports
 }
 
-const { defaultRespondBy, defaultFinesEnabled, computeFines, finesByPlayer, fineMonth, fmtMoney, centsFromDigits, FINE_AMOUNT } = load('lib/fines.ts')
+const { defaultRespondBy, defaultFinesEnabled, computeFines, finesByPlayer, fineMonth, fmtMoney, centsFromDigits, finedAtFromDate, presetFineReason, myRespondBy, FINE_AMOUNT } = load('lib/fines.ts')
 const sg = (local) => new Date(`${local}+08:00`).toISOString()
 const posted = new Date(sg('2026-10-01T10:00:00'))
 
@@ -296,6 +296,32 @@ test('fines added by hand keep their own reason and amount, and can be waived or
   assert.deepEqual(totals.b, [0, 0, true], 'waived costs nothing')
 })
 
+test('a deleted fine is never listed, and a deleted late reply does not turn into a late change', () => {
+  const entry = {
+    kind: 'training', id: 't1', title: 'Training', start: sg('2026-10-10T09:00:00'), respondBy: sg('2026-10-08T23:59:59'),
+    finesEnabled: true, expected: ['never', 'late'],
+  }
+  const changes = [
+    // replied late, then changed their own answer within 24h of the start
+    { player_id: 'late', session_id: 't1', session_type: 'training', status: 'attending', previous_status: null, changed_at: sg('2026-10-09T08:00:00'), changed_by: 'auth-late' },
+    { player_id: 'late', session_id: 't1', session_type: 'training', status: 'not_attending', previous_status: 'attending', changed_at: sg('2026-10-10T08:00:00'), changed_by: 'auth-late' },
+  ]
+  const args = { entries: [entry], changes, votes: [], waivers: [], authIdOf: (p) => `auth-${p}`, now: new Date(sg('2026-10-12T00:00:00')) }
+  assert.deepEqual(computeFines(args).map((f) => [f.playerId, f.reason]), [['never', 'late_reply'], ['late', 'late_reply']])
+
+  const deletions = [{ player_id: 'late', item_type: 'training', item_id: 't1', reason: 'late_reply' }]
+  assert.deepEqual(computeFines({ ...args, deletions }).map((f) => [f.playerId, f.reason]), [['never', 'late_reply']], 'one fine per entry, even once deleted')
+})
+
+test('a fine added by hand can be backdated, never dated in the future', () => {
+  const now = new Date(sg('2026-11-27T21:00:00'))
+  assert.equal(finedAtFromDate('2026-11-27', now), null, 'today: stamped now')
+  assert.equal(finedAtFromDate('2026-10-03', now), sg('2026-10-03T12:00:00'), 'an earlier day: noon in Singapore')
+  assert.equal(fineMonth({ at: finedAtFromDate('2026-10-31', now) }), '2026-10', 'counts towards the month it was incurred')
+  assert.throws(() => finedAtFromDate('2026-11-28', now), /future/)
+  assert.throws(() => finedAtFromDate('', now), /Pick the date/)
+})
+
 test('amounts are keyed as digits, the last two being cents', () => {
   assert.equal(centsFromDigits('220'), 220)
   assert.equal(centsFromDigits('$2.205'), 2205, 'a digit typed after the shown amount')
@@ -303,4 +329,28 @@ test('amounts are keyed as digits, the last two being cents', () => {
   assert.equal(centsFromDigits(''), 0)
   assert.equal(fmtMoney(5), '$5')
   assert.equal(fmtMoney(2.2), '$2.20')
+})
+
+test('reason buttons fill in starter text worded like the automatic fines', () => {
+  assert.equal(presetFineReason('Late arrival', '2026-11-24'), 'Late arrival · Training · Tue 24 Nov')
+  assert.equal(presetFineReason('No-show', '2026-11-28', 'Match'), 'No-show · Match · Sat 28 Nov')
+})
+
+test('myRespondBy: Update later moves your deadline to 24h before the start (or keeps a later respond-by)', () => {
+  const start = '2026-11-28T11:00:00.000Z' // Sat 7pm SGT
+  const due = '2026-11-26T15:59:59.000Z' // Thu 11:59pm SGT
+  assert.equal(myRespondBy(due, start, null), due)
+  assert.equal(myRespondBy(due, start, 'attending'), due)
+  assert.equal(myRespondBy(due, start, 'maybe'), '2026-11-27T11:00:00.000Z')
+  const lateDue = '2026-11-28T05:00:00.000Z'
+  assert.equal(myRespondBy(lateDue, start, 'maybe'), lateDue)
+  assert.equal(myRespondBy(null, start, 'maybe'), null)
+})
+
+test('the Update later countdown uses the per-player deadline everywhere it shows', () => {
+  const src = (f) => fs.readFileSync(path.join(root, f), 'utf8')
+  assert.match(src('components/ScheduleClient.tsx'), /RespondBy respondBy=\{eventMyRespondBy\(item, mine\)\}/)
+  assert.match(src('components/EventDetailModal.tsx'), /RespondBy respondBy=\{eventMyRespondBy\(currentItem, localMyStatus\)\}/)
+  assert.match(src('components/HomeView.tsx'), /respondBy=\{myRespondBy\(next\.respondBy, next\.when, rsvp\)\}/)
+  assert.match(src('components/FineRules.tsx'), /or by the initial deadline, if that’s later/)
 })

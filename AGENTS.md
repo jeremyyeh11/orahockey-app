@@ -55,9 +55,16 @@ lib/
   stats.ts                  Derived stats (computeSeason): appearances, clean sheets, POTM points
   fines.ts, fines-server.ts Derived fines
   format.ts                 Dates in Singapore time
+  chase.ts                  Copied text for chasing replies: the "Hasn't responded" / "Hasn't voted"
+                            buttons (components/CopyNamesButton.tsx) on events and open polls
   preview.ts                getNow(): honours the admin preview date
+  whats-new.ts              What's new releases (newest first) + unseenReleases(); screenshots in public/whats-new/<id>/
+  tour.ts                   First-time tour steps (data-tour targets, admin captions)
+  onboarding-server.ts      getOnboarding(): the player's tour / What's new state, loaded by both layouts
+components/onboarding/      Onboarding (decides what shows, rendered by AppShell), Tour (spotlight), WhatsNew (modal)
+scripts/whats-new-shots.cjs Playwright: signs in and takes a release's What's new screenshots
 middleware.ts               Auth guard, role routing, forwards the verified user on request headers
-supabase/migrations/        001–042 — apply in filename order (prefixes 005 and 009 are each used twice)
+supabase/migrations/        001–045 — apply in filename order (prefixes 005 and 009 are each used twice)
 supabase/seed/              Historical caps 2016–2025 and the 2026 season
 tests/                      node:test suites (see Tests)
 docs/                       User and admin manuals
@@ -67,7 +74,7 @@ docs/                       User and admin manuals
 `teams`, `players`, `player_whitelist`, `seasons`, `season_players`, `games`, `training_sessions`,
 `team_events`, `opponents`, `attendance`, `attendance_log`, `polls`, `poll_options`, `poll_votes`,
 `player_stats`, `potm`, `potm_polls`, `potm_ballots`, `potm_votes`, `match_team_lists`, `match_goals`,
-`match_cards`, `fine_waivers`, `fine_payments`, `manual_fines`
+`match_cards`, `fine_waivers`, `fine_payments`, `manual_fines`, `fine_deletions`, `player_onboarding`
 
 Seasons (`011_seasons.sql`): `seasons` (label, dates, one `is_current`, `locked`) scopes
 `games`/`training_sessions` via `season_id`; `season_players` is each season's squad with that
@@ -98,18 +105,19 @@ from definer functions; the poll UI and `loadFines` use them, never raw `poll_vo
 
 Fines (018–019) are derived, never stored (`lib/fines.ts` `computeFines`): from each entry's
 `respond_by` + `fines_enabled`, the RSVP history (`attendance_log`), poll votes and waivers
-(`fine_waivers`); `fine_payments` marks a fine paid. The one stored kind: fines the Finemaster adds by hand (`manual_fines`, 042 — player, reason, `amount_cents`; "Add fine" on the Fines tab, `addFine`), waived/paid with `item_type`/`reason` `manual`. Amounts are per fine (`Fine.amount`). Expected to reply: every active squad member for games,
+(`fine_waivers`); `fine_payments` marks a fine paid. The one stored kind: fines the Finemaster adds by hand (`manual_fines`, 042 — player, reason, `amount_cents`, `fined_at` = the date incurred, backdatable via `finedAtFromDate`; buttons under Reason fill editable starter text from `PRESET_FINE_REASONS` / `presetFineReason()`, worded like the automatic headings; "Add fine" on the Fines tab, `addFine`), waived/paid with `item_type`/`reason` `manual`. Deleting a fine charged by mistake (`deleteFine`, unlike waiving it's gone for everyone): a manual fine's row is deleted; a derived one is recorded in `fine_deletions` (044) and `computeFines` skips it (it still blocks a second fine on that entry). The Fines tab shows one month, but its card's "All months" total and the WhatsApp copy cover everything still owed. Amounts are per fine (`Fine.amount`). Expected to reply: every active squad member for games,
 trainings and team events (app account or not — admins add sheet replies, before the deadline or they count late);
 polls only expect players with an account. Waiving and paying are Finemaster-title/superadmin only
 (`can_manage_fines()`, 035; actions in `app/dashboard/fines/actions.ts` start with `requireFineManager()`). At most one fine per player per entry. RSVP
 `maybe` is shown as "Update later" (`RSVP_LABEL`): anyone still on it 24h before the start (or at the
-respond-by, if later) gets a late reply (`undecided`). `attendance.reason` (033) is an optional,
+respond-by, if later) gets a late reply (`undecided`). Their countdown shows that later time (`myRespondBy()` in `lib/fines.ts`), so picking Update later on time visibly buys time. `attendance.reason` (033) is an optional,
 squad-visible "why I'm out", cleared by trigger when the answer isn't Out.
 
 Players: `cap_number` is the permanent debut order (#1 is the honorary cap for everyone before 2016,
 #2 the first recorded debutant; 028–032) with `debut_game_id` (031). Players without an email yet are
-"pending" (012). A BEFORE UPDATE guard (017/020) limits a player's self-edits to preferred name, date
-of birth and positions; photos (`photo_path`, public `player-photos` bucket) are admin-written. Seasons record different stats (`seasons.recorded_stats`, 024) and
+"pending" (012). A BEFORE UPDATE guard (017/020/043) limits a player's self-edits to preferred name, date
+of birth, positions and photo; photos (`photo_path`, public `player-photos` bucket) live in their
+player's folder (`{player id}/…`) — admins write anyone's, players only their own (043). Seasons record different stats (`seasons.recorded_stats`, 024) and
 can be cancelled (`cancelled_reason`, 026 — 2020/2021 COVID).
 
 Cancelled / postponed (038): `games.status` (`scheduled` | `cancelled` | `postponed`), `training_sessions.status`
@@ -120,6 +128,14 @@ entry counts for nothing: a check constraint keeps a non-scheduled game's `resul
 `set_match_score()` and `ensure_potm_polls()` skip it, a trigger rejects app RSVPs to it (existing rows kept), and
 Home's attendance %/next up/day banner filter `status = 'scheduled'` (`lib/event-status.ts:isScheduled`). Fines issued
 before `cancelled_at` stay; none are issued after it (`computeFines`, `FineEntry.cancelledAt`).
+
+Tour and What's new (045): `player_onboarding` (one row per account, own row only: `tour_done_at`, `seen_release`).
+Every player, new or existing, gets the spotlight tour on Home until they finish or skip it once (`tour_done_at`;
+`lib/tour.ts`, targets are `data-tour="…"` attributes, a missing target's step is skipped); after that only Profile →
+Take the tour starts it. Releases in `lib/whats-new.ts` newer than `seen_release` open the What's new modal, right
+after the tour for an existing player; items with `only: 'admin'` / `only: 'fines'` go to admins / fine managers
+only. A new account (no row) has its tour count as seeing every current release (`finishTour(markSeen)`,
+`markWhatsNewSeen` in `app/dashboard/profile/actions.ts`). Profile has Take the tour / What's new.
 
 All tables have RLS enabled. `is_admin()` SQL function used in policies.
 
@@ -163,7 +179,7 @@ gh pr create --fill
 
 ## Current state
 - Live on Vercel; auto-deploys from `main`
-- Schema: migrations 001–042 applied. Jeremy is the superadmin. The live DB has drifted from `001_initial_schema.sql` —
+- Schema: migrations 001–045 applied. Jeremy is the superadmin. The live DB has drifted from `001_initial_schema.sql` —
   `players.position` is `text[]` (FWD/MID/DEF/GK), `players.date_of_birth` added,
   `player_stats` has goals_fg/goals_pc/goals_ps (field goal / penalty corner / penalty stroke)
   with `goals` as a generated total, plus assists. Appearances (APP) are derived from attendance
@@ -172,7 +188,7 @@ gh pr create --fill
   column is legacy and no longer read
 - Both areas have the same six tabs: Home, Schedule (games, trainings, team events + RSVP),
   Polls (incl. POTM voting), Squad (+ player profiles), Fines, Profile. Admin-only: adding/editing
-  players, invites, scheduling, team lists, poll management. Superadmin-only: closing a season. Finemaster title/superadmin-only: fine waivers/payments
+  players, invites, scheduling, team lists, poll management. Superadmin-only: closing a season. Finemaster title/superadmin-only: adding, waiving, paying and deleting fines
 - Login: dev shortcut admin/admin maps to `NEXT_PUBLIC_DEV_LOGIN_*` in `.env.local`, dev builds only
 - Seed data: historical caps 2016–2025 (2020/2021 cancelled) and the 2026 season, using the real roster
 - Debug mode (superadmin only, `isDebugRole()`): double-tap the ADMIN badge in the top bar — switch to
@@ -199,6 +215,23 @@ gh pr create --fill
   user, and `fetchAll()` for any select that can pass 1000 rows
 - Game `result` is derived from the score: `deriveResult()` when admins save a game,
   `set_match_score()` when anyone enters a played match's score
+
+## What's new (every major feature)
+**Every PR that ships a major, user-visible feature adds a What's new release** in the same PR:
+1. Add a release at the top of `RELEASES` in `lib/whats-new.ts`: `id` `YYYY-MM-short-name` (never renamed), `date`,
+   1–5 items. Each item: a short `title`, a `body` of one or two sentences saying what it is and how to use it
+   (≤ 160 chars, plain words, e.g. "+ Fine → pick the player…"), an `image`, and `only: 'admin'` (admins) or
+   `only: 'fines'` (Finemaster title / superadmin) for features only they can use.
+   Small fixes and tweaks don't get one.
+2. Take the screenshots: add the release's shots to `SHOTS` in `scripts/whats-new-shots.cjs` (page, setup steps,
+   selectors to clip to), run `npm run dev`, then
+   `SHOT_EMAIL=… SHOT_PASSWORD=… node scripts/whats-new-shots.cjs <release id>`. They land in
+   `public/whats-new/<release id>/`: 390px-wide phone shots at 2x, clipped to the part that matters. Sign in with an
+   account that has data and the right role (admin for admin items), and look at every image before committing.
+3. Show Jeremy the screenshots and wording for approval before the PR merges.
+4. If a feature adds or moves a Home element or a tab, check the tour (`lib/tour.ts`) still points at the right
+   `data-tour` targets. `tests/onboarding.test.cjs` checks the release shape, that the images exist and that every
+   tour target is tagged.
 
 ## Tests
 ```bash

@@ -13,6 +13,7 @@ import CloseSeasonPanel from '@/app/admin/dashboard/CloseSeasonPanel'
 import HomeRsvp from '@/components/HomeRsvp'
 import HomeScreenBanner from '@/components/HomeScreenBanner'
 import { RespondBy } from '@/components/RespondBy'
+import { myRespondBy } from '@/lib/fines'
 import type { MyStatus } from '@/components/EventRow'
 
 function firstName(full: string) {
@@ -283,7 +284,7 @@ export async function HomeView({ basePath }: { basePath: '/dashboard' | '/admin'
   const RESULT_LABEL: Record<string, string> = { win: 'Win', loss: 'Loss', tie: 'Draw', ot_win: 'OT Win', ot_loss: 'OT Loss', unrecorded: 'No scoreline recorded' }
 
   return (
-    <div className="liga-page liga-home p-4">
+    <div className="liga-page liga-home p-4" data-tour="home">
       {/* Greeting */}
       <div className="liga-page-header mb-4 flex items-end justify-between gap-3">
         <div className="min-w-0">
@@ -327,8 +328,10 @@ export async function HomeView({ basePath }: { basePath: '/dashboard' | '/admin'
           </div>
 
           {/* Next up — the featured card, straight under the season record */}
-          <h2 className="liga-section-title mt-6">{nextUpTitle}</h2>
-          {nextUpCard}
+          <div data-tour="next-up">
+            <h2 className="liga-section-title mt-6">{nextUpTitle}</h2>
+            {nextUpCard}
+          </div>
 
           {/* Your stats — phones: under Next up (desktop: right column) */}
           <div className="lg:hidden">{yourStats}</div>
@@ -477,9 +480,9 @@ function NextUpCard({
           <div className={`liga-meta mt-2 ${featured ? 'text-white' : 'text-slate-300'}`}>{fmtDateTimeRange(next.when, next.ends)}</div>
           {next.place && <div className={`liga-meta break-words ${featured ? 'text-white/85' : 'text-slate-400'}`}>{next.place}</div>}
           {report && <div className={`liga-meta ${featured ? 'text-white/85' : 'text-slate-400'}`}>{report}</div>}
-          {/* No reply yet: when it's due */}
-          {rsvp === null && (
-            <RespondBy respondBy={next.respondBy} finesEnabled={next.finesEnabled} now={now} onAccent={featured} className="mt-1.5" />
+          {/* No reply yet, or on Update later: when it's due (Update later moves it to 24h before the start) */}
+          {(rsvp === null || rsvp === 'maybe') && (
+            <RespondBy respondBy={myRespondBy(next.respondBy, next.when, rsvp)} finesEnabled={next.finesEnabled} now={now} onAccent={featured} className="mt-1.5" />
           )}
         </div>
         <Link

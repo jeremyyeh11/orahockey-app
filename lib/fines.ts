@@ -3,7 +3,7 @@
 // they're derived from each entry's respond-by, the RSVP history
 // (attendance_log), poll votes and admin waivers. See 018_fines.sql. The one
 // exception is a fine the finemaster adds by hand (manual_fines, 042).
-import { toDatetimeLocal } from '@/lib/format'
+import { fmtDate, toDatetimeLocal } from '@/lib/format'
 
 /** Dollars per fine */
 export const FINE_AMOUNT = 5
@@ -27,6 +27,21 @@ export type RsvpStatus = 'attending' | 'not_attending' | 'maybe'
 
 /** What players see for each RSVP answer ('maybe' is stored, "Update later" is shown) */
 export const RSVP_LABEL: Record<RsvpStatus, string> = { attending: "I'm in", maybe: 'Update later', not_attending: 'Out' }
+
+/** When "Update later" must become I'm in or Out: 24h before the start, or the respond-by if that's later */
+export function decideByMs(respondBy: string, start: string) {
+  return Math.max(new Date(respondBy).getTime(), new Date(start).getTime() - LATE_CHANGE_WINDOW_MS)
+}
+
+/**
+ * The reply deadline as it stands for one player: on "Update later" it moves to the
+ * decide-by (computeFines), so their countdown shows the time they actually have left.
+ */
+export function myRespondBy(respondBy: string | null | undefined, start: string | null | undefined, status: string | null | undefined) {
+  if (!respondBy) return null
+  if (status !== 'maybe' || !start) return respondBy
+  return new Date(decideByMs(respondBy, start)).toISOString()
+}
 
 /** Longest "why I'm out" (attendance.reason, 033) */
 export const OUT_REASON_MAX = 200
@@ -116,9 +131,41 @@ export type PollVote = { poll_id: string; player_id: string; voted_at: string }
 
 export type FineWaiver = { player_id: string; item_type: FineItemKind; item_id: string; reason: FineReason; note?: string | null }
 export type FinePayment = { player_id: string; item_type: FineItemKind; item_id: string; reason: FineReason; paid_at: string }
+/** A derived fine deleted as charged by mistake (fine_deletions, 044) — never listed again */
+export type FineDeletion = { player_id: string; item_type: FineKind; item_id: string; reason: FineReason }
 
-/** One manual_fines row: added by the finemaster with its own reason and amount */
+/** One manual_fines row: added by the finemaster with its own reason, amount and the date it was incurred */
 export type ManualFine = { id: string; player_id: string; reason: string; amount_cents: number; fined_at: string }
+
+/**
+ * When a fine added by hand was incurred, from the Add fine date ('YYYY-MM-DD',
+ * Singapore): null for today (stamped now), otherwise noon that day. Backdating
+ * only — a future date is rejected.
+ */
+export function finedAtFromDate(ymd: string, now: Date): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd) || Number.isNaN(Date.parse(`${ymd}T00:00:00Z`))) throw new Error('Pick the date the fine was incurred.')
+  const today = sgYmd(now.toISOString())
+  if (ymd > today) throw new Error("The date can't be in the future.")
+  return ymd === today ? null : new Date(`${ymd}T12:00:00+08:00`).toISOString()
+}
+
+/** Today's 'YYYY-MM-DD' in Singapore — the Add fine date's default and latest */
+export const sgToday = (now: Date) => sgYmd(now.toISOString())
+
+/**
+ * Common reasons the Finemaster fines for: buttons under Add fine's Reason that
+ * fill in starter text to edit, not a fixed list
+ */
+export const PRESET_FINE_REASONS = ['Late reply', 'Late change', 'Late arrival', 'No-show', 'Forgot kit'] as const
+
+/**
+ * Starter text for a reason, worded like the automatic fines' headings so the
+ * list reads the same whoever issued it: 'Late arrival · Training · Tue 24 Nov'.
+ * Training is the usual case; the Finemaster edits it to Match or Event.
+ */
+export function presetFineReason(what: string, ymd: string, at = 'Training') {
+  return `${what} · ${at} · ${fmtDate(`${ymd}T12:00:00+08:00`)}`
+}
 
 export type Fine = {
   playerId: string
@@ -171,7 +218,9 @@ export const fineKey = (f: { playerId: string; kind: FineItemKind; itemId: strin
  *    first such change). The coaching committee can't be seen from here, so admins
  *    waive the ones who told them.
  * Entries with fines off or no respond-by never fine. Fines added by hand
- * (`manual`) are passed through with their own reason and amount. A cancelled / postponed
+ * (`manual`) are passed through with their own reason and amount. Deleted fines
+ * (`deletions`, 044) are left out; they still count as issued, so a deleted
+ * late reply doesn't turn into a late change. A cancelled / postponed
  * entry keeps the fines issued before `cancelledAt` and issues none after it.
  * `authIdOf` maps a player
  * to their auth user, so changes someone else made aren't held against them.
@@ -183,6 +232,7 @@ export function computeFines({
   waivers,
   payments = [],
   manual = [],
+  deletions = [],
   authIdOf,
   now,
 }: {
@@ -192,6 +242,7 @@ export function computeFines({
   waivers: FineWaiver[]
   payments?: FinePayment[]
   manual?: ManualFine[]
+  deletions?: FineDeletion[]
   authIdOf: (playerId: string) => string | null
   now: Date
 }): Fine[] {
@@ -199,6 +250,7 @@ export function computeFines({
     fineKey({ playerId: r.player_id, kind: r.item_type, itemId: r.item_id, reason: r.reason })
   const waived = new Map(waivers.map((w) => [keyOf(w), w.note ?? null]))
   const paid = new Map(payments.map((p) => [keyOf(p), p.paid_at]))
+  const deleted = new Set(deletions.map(keyOf))
   const nowMs = now.getTime()
   const ms = (iso: string) => new Date(iso).getTime()
 
@@ -229,6 +281,7 @@ export function computeFines({
   const fines: Fine[] = []
   const add = (f: Omit<Fine, 'amount' | 'waived' | 'waiveNote' | 'paid' | 'paidAt'> & { amount?: number }) => {
     const key = fineKey(f)
+    if (deleted.has(key)) return
     fines.push({ amount: FINE_AMOUNT, ...f, waived: waived.has(key), waiveNote: waived.get(key) ?? null, paid: paid.has(key), paidAt: paid.get(key) ?? null })
   }
 
@@ -240,7 +293,7 @@ export function computeFines({
     const history = changesBySession.get(`${e.kind}|${e.id}`) ?? []
     const startMs = e.kind === 'poll' || !e.start ? null : ms(e.start)
     // "Update later" must turn into I'm in or Out by 24h before the start (or the respond-by, if later)
-    const decideByMs = startMs === null ? null : Math.max(dueMs, startMs - LATE_CHANGE_WINDOW_MS)
+    const decideAtMs = startMs === null || !e.start ? null : decideByMs(e.respondBy, e.start)
     const fined = new Set<string>()
 
     for (const playerId of dueMs <= untilMs ? e.expected : []) {
@@ -248,9 +301,9 @@ export function computeFines({
       if (!replied || ms(replied) > dueMs) {
         fined.add(playerId)
         add({ playerId, kind: e.kind, itemId: e.id, title: e.title, reason: 'late_reply', at: e.respondBy, repliedAt: replied })
-      } else if (decideByMs !== null && decideByMs <= untilMs && statusAt(history, playerId, decideByMs) === 'maybe') {
+      } else if (decideAtMs !== null && decideAtMs <= untilMs && statusAt(history, playerId, decideAtMs) === 'maybe') {
         fined.add(playerId)
-        add({ playerId, kind: e.kind, itemId: e.id, title: e.title, reason: 'late_reply', at: new Date(decideByMs).toISOString(), repliedAt: replied, undecided: true })
+        add({ playerId, kind: e.kind, itemId: e.id, title: e.title, reason: 'late_reply', at: new Date(decideAtMs).toISOString(), repliedAt: replied, undecided: true })
       }
     }
 
