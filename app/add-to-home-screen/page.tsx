@@ -23,8 +23,7 @@ export default function AddToHomeScreenPage() {
         </Link>
 
         <div className="liga-page-header mb-5">
-          <div className="liga-section-title">Quick start</div>
-          <h1 className="liga-page-title mt-1 text-white">Add ORA Hockey to your home screen</h1>
+          <h1 className="liga-page-title text-white">Add ORA Hockey to your home screen</h1>
           <p className="mt-2 text-sm text-slate-400">
             Keep the schedule, RSVPs and polls one tap away. It opens full screen like an app, with no address bar
             and nothing to install from an app store.
