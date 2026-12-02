@@ -1095,6 +1095,10 @@ test('role tags: a coloured chip per title, grey for untitled Admins, a shimmeri
   assert.match(render(RoleTag, { role: 'admin' }), /class="liga-role-tag liga-role-chip">Admin</)
   assert.match(render(RoleTag, { role: 'player', titles: ['finemaster'] }), /class="liga-role-tag liga-role-chip liga-role-finemaster">Finemaster</)
   assert.match(render(RoleTag, { role: 'superadmin' }), /class="[^"]*liga-role-super[^"]*"><span class="relative">Superadmin</)
+  const mobileRoles = render(RoleTag, { role: 'superadmin', titles: TITLES, roster: true })
+  const mobileLabels = [...mobileRoles.matchAll(/class="liga-roster-role-short" aria-hidden="true">([^<]+)/g)]
+  assert.deepEqual(mobileLabels.map((match) => match[1]), ['SPR', 'CC', 'FIT', 'WEL', 'EQP', 'TRG', 'FINE'])
+  assert.match(render(RoleTag, { role: 'admin', roster: true }), />ADM<\/span><span class="sr-only">Admin</)
   // On your own green card the plain chips lighten
   assert.match(render(RoleTag, { role: 'admin', onAccent: true }), /liga-role-chip liga-role-chip-accent">Admin</)
 

@@ -1,14 +1,14 @@
 import { ROLE_LABEL, roleTags, type Role, type Title } from '@/lib/roles'
 
 const ROSTER_LABELS: Record<string, string> = {
-  superadmin: 'SA',
+  superadmin: 'SPR',
   admin: 'ADM',
-  coaching: 'CO',
+  coaching: 'CC',
   fitness: 'FIT',
   welfare: 'WEL',
   equipment: 'EQP',
   training: 'TRG',
-  finemaster: 'FIN',
+  finemaster: 'FINE',
 }
 
 /**
@@ -29,20 +29,19 @@ export function RoleTag({
   titles?: readonly Title[] | null
   onAccent?: boolean
   className?: string
-  /** Compact labels are available in the Squad card's position and role row. */
+  /** Abbreviate role labels in the mobile Squad cards. */
   roster?: boolean
 }) {
   const tags = roleTags(role, titles ?? [])
   const label = (key: string, text: string) => roster ? (
     <>
-      <span className="liga-roster-role-full" aria-hidden>{text}</span>
       <span className="liga-roster-role-short" aria-hidden>{ROSTER_LABELS[key]}</span>
       <span className="sr-only">{text}</span>
     </>
   ) : text
   if (role !== 'superadmin' && tags.length === 0) return null
   return (
-    <span className={`liga-role-tags ${roster ? 'liga-roster-roles ' : ''}${className}`} data-count={roster ? tags.length + (role === 'superadmin' ? 1 : 0) : undefined}>
+    <span className={`liga-role-tags ${className}`}>
       {role === 'superadmin' && (
         <span className="liga-role-tag liga-role-super" title={roster ? ROLE_LABEL.superadmin : undefined}>
           <span className="relative">{label('superadmin', ROLE_LABEL.superadmin)}</span>
