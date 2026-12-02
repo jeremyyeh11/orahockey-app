@@ -5,6 +5,7 @@ import { action, requirePlayerId, revalidateTabs } from '@/lib/action-helpers'
 import { POSITIONS } from '@/lib/constants'
 import { savePlayerPhoto } from '@/lib/photos-server'
 import { LATEST_RELEASE_ID } from '@/lib/whats-new'
+import { savePreviewOnboarding, usesProductionOnboarding } from '@/lib/onboarding-server'
 
 /**
  * A player editing their own profile: preferred name, date of birth and
@@ -65,6 +66,10 @@ export const setMyPhoto = action(async (playerId: string, path: string | null) =
 export const finishTour = action(async (markSeen: boolean) => {
   const supabase = createClient()
   const playerId = await requirePlayerId(supabase)
+  if (!usesProductionOnboarding()) {
+    savePreviewOnboarding(playerId, { tourDone: true, ...(markSeen ? { seenRelease: LATEST_RELEASE_ID } : {}) })
+    return
+  }
   const now = new Date().toISOString()
   const row: Record<string, string | null> = { player_id: playerId, tour_done_at: now, updated_at: now }
   if (markSeen) row.seen_release = LATEST_RELEASE_ID
@@ -76,6 +81,10 @@ export const finishTour = action(async (markSeen: boolean) => {
 export const markWhatsNewSeen = action(async () => {
   const supabase = createClient()
   const playerId = await requirePlayerId(supabase)
+  if (!usesProductionOnboarding()) {
+    savePreviewOnboarding(playerId, { seenRelease: LATEST_RELEASE_ID })
+    return
+  }
   const { error } = await supabase
     .from('player_onboarding')
     .upsert({ player_id: playerId, seen_release: LATEST_RELEASE_ID, updated_at: new Date().toISOString() }, { onConflict: 'player_id' })
