@@ -196,34 +196,39 @@ export default function RosterList<T extends RosterPlayer>({
 
             <div className={`relative min-w-0 ${trainingTotal != null ? 'pr-12' : ''}`}>
               <div className="liga-roster-identity font-medium leading-snug text-white">
-                <div className="liga-roster-identity-line">
                 <span className="liga-roster-name break-words">
-                {player.jersey_number != null && (
-                  <span className="liga-roster-number liga-meta mr-1.5 text-xs tabular-nums text-white">
-                    {player.jersey_number}
-                  </span>
-                )}
-                {nameParts(player).map((part, i) =>
-                  part.highlight ? (
-                    <span key={i}>{part.text}</span>
-                  ) : (
-                    <span key={i} className="text-sm font-normal tracking-wide text-slate-400">{part.text}</span>
-                  )
-                )}</span>
-                <RoleTag role={player.role} titles={player.titles} onAccent={isMe} roster />
-                </div>
+                  {player.jersey_number != null && (
+                    <span className="liga-roster-number liga-meta mr-1.5 text-xs tabular-nums text-white">
+                      {player.jersey_number}
+                    </span>
+                  )}
+                  {nameParts(player).map((part, i) =>
+                    part.highlight ? (
+                      <span key={i}>{part.text}</span>
+                    ) : (
+                      <span key={i} className="text-sm font-normal tracking-wide text-slate-400">{part.text}</span>
+                    )
+                  )}
+                </span>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                {sortPositions(player.position).map((pos) => (
-                  <span
-                    key={pos}
-                    className={`liga-roster-position text-xs font-medium ${
-                      isMe ? 'text-white' : 'text-slate-300'
-                    }`}
-                  >
-                    {pos}
-                  </span>
-                ))}
+              <div className="liga-roster-mobile-meta mt-1">
+                <div className="liga-roster-mobile-meta-line">
+                  {player.position?.length ? (
+                    <span className="liga-position-group">
+                      {sortPositions(player.position).map((pos) => (
+                        <span
+                          key={pos}
+                          className={`liga-roster-position text-xs font-medium ${
+                            isMe ? 'text-white' : 'text-slate-300'
+                          }`}
+                        >
+                          {pos}
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
+                  <RoleTag role={player.role} titles={player.titles} onAccent={isMe} roster />
+                </div>
               </div>
             </div>
 

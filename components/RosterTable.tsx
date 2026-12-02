@@ -143,7 +143,6 @@ export default function RosterTable<T extends RosterPlayer>({
             const applies = appliesTo(p)
             const name = (
               <span className="liga-roster-identity">
-                <span className="liga-roster-identity-line">
                 <span className="liga-roster-name break-words">
                   {nameParts(p).map((part, i) => (
                     <span key={i} className={part.highlight ? 'font-semibold text-white' : 'font-normal text-slate-400'}>
@@ -151,9 +150,8 @@ export default function RosterTable<T extends RosterPlayer>({
                     </span>
                   ))}
                 </span>
-                <RoleTag role={p.role} titles={p.titles} roster />
+                <RoleTag role={p.role} titles={p.titles} />
                 {isMe && <span className="sr-only"> (you)</span>}
-                </span>
               </span>
             )
             return (

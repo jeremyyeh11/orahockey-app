@@ -29,7 +29,7 @@ export function RoleTag({
   titles?: readonly Title[] | null
   onAccent?: boolean
   className?: string
-  /** Compact labels are available only in the Squad roster's constrained name row. */
+  /** Compact labels are available in the Squad card's position and role row. */
   roster?: boolean
 }) {
   const tags = roleTags(role, titles ?? [])

@@ -553,14 +553,6 @@
 .liga-ui .liga-roster-identity {
   display: block;
   min-width: 0;
-  container-type: inline-size;
-}
-
-.liga-ui .liga-roster-identity-line {
-  display: flex;
-  flex-wrap: wrap-reverse;
-  align-items: baseline;
-  gap: 4px 6px;
 }
 
 .liga-ui .liga-roster-identity .liga-roster-name {
@@ -570,14 +562,59 @@
   overflow-wrap: anywhere;
 }
 
-.liga-ui .liga-roster-identity .liga-role-tags {
+.liga-ui .liga-roster-table .liga-roster-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.liga-ui .liga-roster-table th,
+.liga-ui .liga-roster-table td {
+  padding-inline: 5px;
+}
+
+.liga-ui .liga-roster-table .liga-role-tags {
+  flex-direction: column;
+  align-items: flex-start;
   flex-wrap: nowrap;
   flex-shrink: 0;
   white-space: nowrap;
 }
 
-.liga-ui .liga-roster-identity .liga-role-tag {
+.liga-ui .liga-roster-mobile-meta {
+  container-type: inline-size;
+}
+
+.liga-ui .liga-roster-mobile-meta-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.liga-ui .liga-position-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 0 6px;
+}
+
+.liga-ui .liga-roster-mobile-meta .liga-role-tags {
+  flex-wrap: nowrap;
   flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.liga-ui .liga-roster-mobile-meta .liga-role-tag {
+  flex-shrink: 0;
+  height: 1rem;
+  font-size: 9px;
+  line-height: 1;
+  align-items: center;
+}
+
+.liga-ui .liga-roster-mobile-meta .liga-role-super {
+  display: inline-flex;
+  padding-block: 0;
 }
 
 .liga-roster-role-short {
@@ -585,6 +622,9 @@
 }
 
 @container (max-width: 640px) {
+  .liga-roster-roles:not([data-count="1"]):not([data-count="2"]):not([data-count="3"]) {
+    gap: 3px;
+  }
   .liga-roster-roles:not([data-count="1"]):not([data-count="2"]):not([data-count="3"]) .liga-roster-role-full {
     display: none;
   }
@@ -592,17 +632,19 @@
     display: inline;
   }
   .liga-roster-roles:not([data-count="1"]):not([data-count="2"]):not([data-count="3"]) .liga-role-tag {
-    padding-inline: 4px;
+    padding-inline: 3px;
+    font-size: 8px;
+    letter-spacing: 0.02em;
   }
 }
 
-@container (max-width: 270px) {
+@container (max-width: 290px) {
   .liga-roster-roles[data-count="3"] .liga-role-tag {
     padding-inline: 4px;
   }
 }
 
-@container (max-width: 239px) {
+@container (max-width: 260px) {
   .liga-roster-roles[data-count="3"] .liga-roster-role-full {
     display: none;
   }
@@ -611,7 +653,7 @@
   }
 }
 
-@container (max-width: 200px) {
+@container (max-width: 220px) {
   .liga-roster-roles[data-count="2"] .liga-roster-role-full {
     display: none;
   }
