@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { fetchAll } from '@/lib/supabase/fetch-all'
 import { getRequestUser } from '@/lib/supabase/request-user'
 import { dateBlock, fmtDateTime, fmtDateTimeRange, fmtRelativeDay, fmtReport, sgDayBounds } from '@/lib/format'
 import { getNow } from '@/lib/preview'
@@ -77,10 +78,10 @@ export async function HomeView({ basePath }: { basePath: '/dashboard' | '/admin'
     { data: openPolls },
     { data: myVotes },
   ] = await Promise.all([
-    supabase
+    fetchAll(() => supabase
       .from('games')
       .select('id, opponent, game_date, goals_for, goals_against, result, game_type, season_id, status')
-      .order('game_date', { ascending: false }),
+      .order('game_date', { ascending: false }).order('id')),
     // Next game, training and team event: within the season — or across every season for "All time".
     // Cancelled / postponed ones are skipped (the Schedule still lists them).
     inSeason(supabase.from('games').select('id, opponent, game_date, location, ends_at, report_minutes, game_type, respond_by, fines_enabled'), season)
@@ -103,10 +104,10 @@ export async function HomeView({ basePath }: { basePath: '/dashboard' | '/admin'
       .maybeSingle(),
     supabase.from('player_stats').select('game_id, goals, assists').eq('player_id', me?.id ?? ''),
     // Every RSVP of yours — games, trainings and team events (attendance %, Next up's buttons)
-    supabase.from('attendance').select('session_id, session_type, status, reason').eq('player_id', me?.id ?? ''),
+    fetchAll(() => supabase.from('attendance').select('session_id, session_type, status, reason').eq('player_id', me?.id ?? '').order('id')),
     // Trainings and team events that have started, for attendance % (not cancelled ones)
-    inSeason(supabase.from('training_sessions').select('id'), season).eq('status', 'scheduled').lte('session_date', now),
-    inSeason(supabase.from('team_events').select('id'), season).eq('status', 'scheduled').lte('event_date', now),
+    fetchAll(() => inSeason(supabase.from('training_sessions').select('id'), season).eq('status', 'scheduled').lte('session_date', now).order('id')),
+    fetchAll(() => inSeason(supabase.from('team_events').select('id'), season).eq('status', 'scheduled').lte('event_date', now).order('id')),
     // Jersey number for the season being viewed ("All time": their latest, below)
     season.allTime
       ? Promise.resolve({ data: null })
@@ -267,7 +268,7 @@ export async function HomeView({ basePath }: { basePath: '/dashboard' | '/admin'
         {/* Older seasons kept fewer stats (lib/season records): — where not recorded */}
         <Tile value={records(season, 'goals') ? mine.goals : '—'} label="Goals" />
         <Tile value={records(season, 'assists') ? mine.assists : '—'} label="Assists" />
-        <Tile value={`${attendancePct}%`} label="Attendance" />
+        <Tile value={`${attended}/${pastSessions.size}`} detail={`${attendancePct}%`} label="Attendance" />
       </div>
 
       {/* All time — below the season, always open. Not shown when "All time" itself
@@ -546,10 +547,11 @@ function MiniStat({ value, label }: { value: number; label: string }) {
   )
 }
 
-function Tile({ value, label }: { value: number | string; label: string }) {
+function Tile({ value, detail, label }: { value: number | string; detail?: string; label: string }) {
   return (
     <div className="liga-stat-tile card flex min-w-0 flex-col items-center gap-1 px-1 py-3.5">
       <div className="font-display text-xl font-bold leading-none text-white lg:text-2xl">{value}</div>
+      {detail && <div className="liga-meta text-[10px] leading-none text-slate-400">{detail}</div>}
       <div className="text-[11px] text-slate-400">{label}</div>
     </div>
   )

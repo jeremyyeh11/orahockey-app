@@ -59,6 +59,8 @@ export default function SquadClient({
   stats,
   potm,
   attendance,
+  trainingAttendance,
+  trainingTotal,
   cards,
   myPlayerId,
   viewerIsSuperadmin = false,
@@ -73,6 +75,8 @@ export default function SquadClient({
   stats: SeasonStat[]
   potm: PotmRow[]
   attendance: AttendanceRow[]
+  trainingAttendance?: Record<string, number>
+  trainingTotal?: number
   cards: MatchCardRow[]
   myPlayerId: string | null
   /** Only the superadmin picks a new player's role; others add plain players */
@@ -128,6 +132,8 @@ export default function SquadClient({
     statsMap,
     recorded: recordedStats(season),
     accountMap,
+    trainingAttendance,
+    trainingTotal,
   }
 
   function openAdd() {

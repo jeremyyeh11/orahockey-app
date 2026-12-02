@@ -421,6 +421,27 @@ test('desktop roster table: sortable stat columns, keeper rules, and the same ro
   assert.match(rows[1], /<span class="sr-only">No account yet<\/span>/, 'account dot has a text alternative')
 })
 
+test('training attendance is beside account dots on cards and before position in the table', () => {
+  const { default: RosterTable } = load('components/RosterTable.tsx')
+  const props = {
+    players: [player('me', 'Zulu Mine', ['FWD'], { jersey_number: 9 }), player('a', 'Alpha Player')],
+    myPlayerId: 'me',
+    trainingAttendance: { me: 5 },
+    trainingTotal: 10,
+    accountMap: new Map([['me', 'active']]),
+  }
+  const cards = buttonsOf(render(RosterList, { ...props, onSelect() {} }))
+  assert.match(cards[0], /liga-training-attendance[\s\S]*?>5\/10<[\s\S]*?>50%</)
+  assert.match(cards[1], /liga-training-attendance[\s\S]*?>0\/10<[\s\S]*?>0%</)
+  assert.match(cards[0], /title="Account active"/, 'the admin account state remains visible')
+  assert.ok(cards[0].indexOf('liga-roster-number') < cards[0].indexOf('ZULU'), 'jersey precedes the name')
+  const table = render(RosterTable, props)
+  const headers = (table.match(/<th scope="col"[\s\S]*?<\/th>/g) ?? []).map(textOf)
+  assert.deepEqual(headers.slice(0, 4).map((h) => h.replace(/[↑↓]/g, '').trim()), ['#', 'Player', 'Trng attendance', 'Pos'])
+  assert.match(table, /title="Training attendance"/)
+  assert.doesNotMatch(render(RosterList, { ...props, trainingTotal: 0 }), /NaN|Infinity/)
+})
+
 test('top scorers and assists: one row per player, ranked 1, 1, 3 …, shown until rank 5 is reached', () => {
   const { computeSeason, TopScorersCard, TopAssistsCard } = load('components/SeasonStats.tsx')
   const ranked = (Card, key, tallies) => {
