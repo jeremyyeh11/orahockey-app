@@ -235,6 +235,19 @@ gh pr create --fill
    `data-tour` targets. `tests/onboarding.test.cjs` checks the release shape, that the images exist and that every
    tour target is tagged.
 
+### Production rollout
+
+Every new What's new release starts unseen for its intended audience in production.
+
+1. Give each release a fresh ID. Preview and production share Supabase, so use sample data for preview tests
+   that dismiss the announcement or complete the tour.
+2. After preview QA and immediately before merging, check Supabase `public.player_onboarding.seen_release`
+   for the incoming ID. If any rows already have it, set only those rows back to the previous production
+   release ID (or `NULL` for the first release). Verify that no rows still have the incoming ID. Older IDs
+   already make the new release unseen. Preserve `tour_done_at` and all other release flags.
+3. After Vercel deploys, use an eligible account with a completed tour to verify the popup opens on
+   Home. Dismiss it, then refresh and verify it stays closed. Keep acknowledgments made after launch.
+
 ## Tests
 ```bash
 npm test        # node --test tests/*.test.cjs (passing just tests/ fails to load)
