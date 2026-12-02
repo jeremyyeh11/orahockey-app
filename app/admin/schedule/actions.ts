@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireOpenSeason } from '@/lib/season-server'
 import { action, requireAdmin, revalidateTabs, teamId } from '@/lib/action-helpers'
 import { STATUS_REASON_MAX, type EventKind, type EventStatus } from '@/lib/event-status'
+import { OUT_REASON_MAX } from '@/lib/fines'
 
 export type GameInput = {
   opponent: string
@@ -175,6 +176,50 @@ export const updateEvent = action(async (id: string, data: EventInput) => {
 })
 
 const STATUS_TABLE = { game: 'games', training: 'training_sessions', event: 'team_events' } as const
+
+/** Save another player's reply in one write, retaining the database's response history. */
+export const setPlayerAttendance = action(async (
+  sessionId: string,
+  sessionType: EventKind,
+  playerId: string,
+  status: 'attending' | 'not_attending' | 'maybe',
+  reason: string
+) => {
+  const supabase = createClient()
+  await requireAdmin(supabase)
+  if (!Object.hasOwn(STATUS_TABLE, sessionType)) throw new Error('Choose a valid event type.')
+  if (!['attending', 'maybe', 'not_attending'].includes(status)) throw new Error('Choose a valid attendance response.')
+  const text = status === 'not_attending' ? reason.trim() : ''
+  if (text.length > OUT_REASON_MAX) throw new Error(`Keep the reason under ${OUT_REASON_MAX} characters`)
+
+  const { data: session, error: sessionError } = await supabase
+    .from(STATUS_TABLE[sessionType]).select('season_id, status').eq('id', sessionId).single()
+  if (sessionError) throw new Error(sessionError.message)
+  if (session.status !== 'scheduled') throw new Error('Attendance can only be changed for scheduled events.')
+
+  const [member, existing] = await Promise.all([
+    supabase.from('season_players').select('player:players!inner(is_active)')
+      .eq('season_id', session.season_id).eq('player_id', playerId).eq('player.is_active', true).maybeSingle(),
+    supabase.from('attendance').select('player_id').eq('player_id', playerId)
+      .eq('session_id', sessionId).eq('session_type', sessionType).maybeSingle(),
+  ])
+  if (member.error) throw new Error(member.error.message)
+  if (existing.error) throw new Error(existing.error.message)
+  if (!member.data && !existing.data) throw new Error('Choose a player from this event’s squad.')
+
+  const { data, error } = await supabase.from('attendance').upsert({
+    player_id: playerId,
+    session_id: sessionId,
+    session_type: sessionType,
+    status,
+    reason: text || null,
+  }, { onConflict: 'player_id,session_id,session_type' })
+    .select('player_id, session_id, status, reason, responded_at, player:players(full_name, preferred_name)').single()
+  if (error) throw new Error(error.message)
+
+  revalidateTabs('schedule', 'home', 'team', 'profile', 'fines')
+  return data
+})
 
 /**
  * Cancel a game, training or team event, postpone a game, or reinstate one
