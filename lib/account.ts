@@ -1,4 +1,4 @@
-// Login-account state for the admin roster dots and profile Account panel.
+// Login-account state for the admin player profile's Account panel.
 // Plain module (no 'use client') so server components can call it too.
 
 export type AccountStatus = 'pending' | 'none' | 'invited' | 'active'

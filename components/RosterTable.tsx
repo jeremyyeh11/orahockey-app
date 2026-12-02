@@ -1,9 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { LeaderboardRow } from './SeasonStats'
 import {
-  ACCOUNT_DOT,
   CardsCell,
   goalTypeColumns,
   statColumns,
@@ -11,7 +10,6 @@ import {
   TrainingAttendance,
   type RosterPlayer,
 } from './RosterList'
-import type { AccountStatus } from '@/lib/account'
 import { sortPositions } from '@/lib/constants'
 import { nameParts } from '@/lib/names'
 import { RoleTag } from './RoleTag'
@@ -43,7 +41,6 @@ export default function RosterTable<T extends RosterPlayer>({
   myPlayerId,
   onSelect,
   statsMap,
-  accountMap,
   recorded,
   trainingAttendance,
   trainingTotal,
@@ -52,8 +49,6 @@ export default function RosterTable<T extends RosterPlayer>({
   myPlayerId: string | null
   onSelect?: (player: T) => void
   statsMap?: Map<string, LeaderboardRow>
-  /** Admin view only: player id → login-account status */
-  accountMap?: Map<string, AccountStatus>
   /** What the season recorded — picks the stat columns */
   recorded?: readonly string[]
   trainingAttendance?: Record<string, number>
@@ -65,6 +60,34 @@ export default function RosterTable<T extends RosterPlayer>({
   const appliesTo = (p: T) => [...statColumns(p.position, recorded), ...goalTypeColumns(p.position, recorded)]
   const showCards = !recorded || recorded.includes('cards')
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
+  const tableRef = useRef<HTMLTableElement>(null)
+
+  useEffect(() => {
+    const table = tableRef.current
+    if (!table) return
+
+    function alignRoles() {
+      const range = document.createRange()
+      const widths = Array.from(table?.querySelectorAll<HTMLElement>('.liga-roster-name') ?? [], (name) => {
+        range.selectNodeContents(name)
+        // A wrapped name's flex item can be wider than any of its text lines.
+        const unusedWidth = Math.max(0, name.getBoundingClientRect().right - range.getBoundingClientRect().right)
+        return { identity: name.parentElement, unusedWidth }
+      })
+      for (const { identity, unusedWidth } of widths) {
+        identity?.style.setProperty('--roster-name-unused-width', `${unusedWidth}px`)
+      }
+    }
+
+    const observer = new ResizeObserver(alignRoles)
+    observer.observe(table)
+    document.fonts.addEventListener('loadingdone', alignRoles)
+    alignRoles()
+    return () => {
+      observer.disconnect()
+      document.fonts.removeEventListener('loadingdone', alignRoles)
+    }
+  }, [players])
 
   // -1 = doesn't apply (e.g. CS for outfielders, no jersey number): always sorted last
   const valueOf = (p: T, key: SortKey): number => {
@@ -122,12 +145,12 @@ export default function RosterTable<T extends RosterPlayer>({
 
   return (
     <div className="liga-roster-table overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
+      <table ref={tableRef} className="w-full border-collapse text-sm">
         <thead className="liga-meta border-b border-surface-border text-xs text-slate-400">
           <tr>
             {header('number', '#', 'Jersey number', 'right')}
-            {header('name', 'Player', 'Name', 'left')}
-            {trainingTotal != null && header('training', 'Trng attendance', 'Training attendance', 'right')}
+            {header('name', 'Player', 'Name', 'left', 'w-full')}
+            {trainingTotal != null && header('training', 'TRG %', 'Training attendance', 'right', 'w-px whitespace-nowrap')}
             <th scope="col" className="px-2 py-2 text-left font-medium uppercase tracking-wide">
               Pos
             </th>
@@ -139,11 +162,6 @@ export default function RosterTable<T extends RosterPlayer>({
                 Cards
               </th>
             )}
-            {accountMap && (
-              <th scope="col" className="px-2 py-2 text-center font-medium uppercase tracking-wide">
-                <span title="Login account">Acct</span>
-              </th>
-            )}
           </tr>
         </thead>
         <tbody>
@@ -151,17 +169,18 @@ export default function RosterTable<T extends RosterPlayer>({
             const isMe = p.id === myPlayerId
             const row = statsMap?.get(p.id)
             const applies = appliesTo(p)
-            const account = accountMap?.get(p.id)
             const name = (
-              <>
-                {nameParts(p).map((part, i) => (
-                  <span key={i} className={part.highlight ? 'font-semibold text-white' : 'font-normal text-slate-400'}>
-                    {part.text}
-                  </span>
-                ))}
-                <RoleTag role={p.role} titles={p.titles} className="ml-1.5 align-middle" />
+              <span className="liga-roster-identity">
+                <span className="liga-roster-name break-words">
+                  {nameParts(p).map((part, i) => (
+                    <span key={i} className={part.highlight ? 'font-semibold text-white' : 'font-normal text-slate-400'}>
+                      {part.text}
+                    </span>
+                  ))}
+                </span>
+                <RoleTag role={p.role} titles={p.titles} />
                 {isMe && <span className="sr-only"> (you)</span>}
-              </>
+              </span>
             )
             return (
               <tr
@@ -174,7 +193,7 @@ export default function RosterTable<T extends RosterPlayer>({
                 <td className="liga-meta px-2 py-3 text-right tabular-nums text-slate-400">
                   {p.jersey_number ?? ''}
                 </td>
-                <th scope="row" className="px-2 py-3 text-left font-normal">
+                <th scope="row" className="w-full max-w-0 px-2 py-3 text-left font-normal">
                   {onSelect ? (
                     <button
                       type="button"
@@ -182,7 +201,7 @@ export default function RosterTable<T extends RosterPlayer>({
                         e.stopPropagation()
                         onSelect(p)
                       }}
-                      className="text-left hover:underline"
+                      className="block w-full text-left hover:underline"
                     >
                       {name}
                     </button>
@@ -191,7 +210,7 @@ export default function RosterTable<T extends RosterPlayer>({
                   )}
                 </th>
                 {trainingTotal != null && (
-                  <td className="liga-meta px-2 py-3 text-right">
+                  <td className="liga-meta w-px whitespace-nowrap px-2 py-3 text-right">
                     <TrainingAttendance attended={trainingAttendance?.[p.id] ?? 0} total={trainingTotal} />
                   </td>
                 )}
@@ -224,18 +243,6 @@ export default function RosterTable<T extends RosterPlayer>({
                   )
                 })}
                 {showCards && <td className="liga-meta px-2 py-3">{row && <CardsCell row={row} />}</td>}
-                {accountMap && (
-                  <td className="px-2 py-3 text-center">
-                    {account && (
-                      <span
-                        title={ACCOUNT_DOT[account].title}
-                        className={`inline-block h-2 w-2 rounded-full ${ACCOUNT_DOT[account].cls}`}
-                      >
-                        <span className="sr-only">{ACCOUNT_DOT[account].title}</span>
-                      </span>
-                    )}
-                  </td>
-                )}
               </tr>
             )
           })}

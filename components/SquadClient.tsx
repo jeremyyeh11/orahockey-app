@@ -20,22 +20,14 @@ import {
   type MatchCardRow,
 } from '@/components/SeasonStats'
 import type { RosterPlayer } from '@/components/RosterList'
-import { accountStatusOf, type AccountStatus } from '@/lib/account'
 import { LEAGUE } from '@/lib/constants'
 import { recordedStats, records, seasonTitle, type Season } from '@/lib/season'
 import { FormButtons, FormError, PositionPicker, hintCls, inputCls, labelCls } from '@/components/form'
 import { unwrap } from '@/lib/action-result'
 import { ROLES, ROLE_LABEL, type Role } from '@/lib/roles'
 
-/** A squad member; the account fields are only loaded for admins */
-export type SquadPlayer = RosterPlayer & PlayerLite & {
-  /** null = pending: added before onboarding, no email yet */
-  email?: string | null
-  role?: Role
-  auth_user_id?: string | null
-}
-
-export type WhitelistRow = { email: string; invited_at: string | null; claimed_at: string | null }
+/** A squad member with the selected season's roster and statistics. */
+export type SquadPlayer = RosterPlayer & PlayerLite
 
 type NewPlayer = {
   full_name: string
@@ -49,7 +41,7 @@ type NewPlayer = {
 /**
  * The Squad tab for both areas (SquadView loads it): Top Scorers / Top Assists
  * and the roster (cards on touch layouts, a sortable table on desktop). Admins
- * also get account dots, Show inactive, + Add Player and + Existing Player.
+ * also get Show inactive, + Add Player and + Existing Player.
  */
 export default function SquadClient({
   basePath,
@@ -64,7 +56,6 @@ export default function SquadClient({
   cards,
   myPlayerId,
   viewerIsSuperadmin = false,
-  whitelist = [],
   notInSquad = [],
 }: {
   basePath: '/dashboard' | '/admin'
@@ -81,8 +72,6 @@ export default function SquadClient({
   myPlayerId: string | null
   /** Only the superadmin picks a new player's role; others add plain players */
   viewerIsSuperadmin?: boolean
-  /** Admins: invites, for the account dots */
-  whitelist?: WhitelistRow[]
   /** Admins: players on the books who aren't in this season's squad (for "+ Existing Player") */
   notInSquad?: OutsidePlayer[]
 }) {
@@ -107,19 +96,6 @@ export default function SquadClient({
     cards,
   })
 
-  // Account status per player (admins): green = signed in before, amber = invited
-  // but not claimed, grey = no account yet, hollow = pending (no email yet)
-  let accountMap: Map<string, AccountStatus> | undefined
-  if (isAdmin) {
-    const wlByEmail = new Map(whitelist.map((w) => [w.email, w]))
-    accountMap = new Map(
-      players.map((p) => [
-        p.id,
-        accountStatusOf({ email: p.email ?? null, auth_user_id: p.auth_user_id ?? null }, p.email ? wlByEmail.get(p.email)?.invited_at : null),
-      ])
-    )
-  }
-
   // A past (locked) season shows its whole squad, read-only; an open one, who's active now
   const visible = season.locked || showInactive ? players : players.filter((p) => p.is_active)
   const rosterProps = {
@@ -131,7 +107,6 @@ export default function SquadClient({
     },
     statsMap,
     recorded: recordedStats(season),
-    accountMap,
     trainingAttendance,
     trainingTotal,
   }

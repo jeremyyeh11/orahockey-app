@@ -1,7 +1,6 @@
 'use client'
 
 import type { LeaderboardRow } from './SeasonStats'
-import type { AccountStatus } from '@/lib/account'
 import { sortPositions } from '@/lib/constants'
 import { nameParts } from '@/lib/names'
 import type { Role, Title } from '@/lib/roles'
@@ -17,15 +16,6 @@ export type RosterPlayer = {
   /** Shown as tags after the name (titles, admin, superadmin) */
   role?: Role
   titles?: Title[]
-}
-
-/** Login-account state shown as a dot on admin roster cards */
-export const ACCOUNT_DOT: Record<AccountStatus, { cls: string; title: string }> = {
-  active: { cls: 'bg-green-400', title: 'Account active' },
-  invited: { cls: 'bg-amber-400', title: 'Invited — not claimed yet' },
-  none: { cls: 'bg-slate-500', title: 'No account yet' },
-  // Hollow dot: added before onboarding, no email to invite yet
-  pending: { cls: 'border border-slate-400 bg-transparent', title: 'Pending — no email yet' },
 }
 
 /** Started, scheduled training sessions in the selected season. */
@@ -163,7 +153,6 @@ export default function RosterList<T extends RosterPlayer>({
   myPlayerId,
   onSelect,
   statsMap,
-  accountMap,
   recorded,
   trainingAttendance,
   trainingTotal,
@@ -172,8 +161,6 @@ export default function RosterList<T extends RosterPlayer>({
   myPlayerId: string | null
   onSelect?: (player: T) => void
   statsMap?: Map<string, LeaderboardRow>
-  /** Admin view only: player id → login-account status dot */
-  accountMap?: Map<string, AccountStatus>
   /** What the season recorded (lib/season recordedStats) — picks the stat columns */
   recorded?: readonly string[]
   trainingAttendance?: Record<string, number>
@@ -192,55 +179,56 @@ export default function RosterList<T extends RosterPlayer>({
       {sorted.map((player) => {
         const isMe = player.id === myPlayerId
         const stats = statsMap?.get(player.id)
-        const account = accountMap?.get(player.id)
         const cardCls = `liga-roster-card relative block w-full overflow-hidden rounded-lg px-4 py-3 text-left transition ${
           isMe ? 'bg-accent ring-1 ring-white/10' : 'border border-surface-border bg-surface-card'
         } ${!player.is_active ? 'opacity-50' : ''}`
 
         const inner = (
           <>
-            <div className="absolute right-3 top-3 flex items-start gap-2">
+            <div className="absolute right-3 top-3">
               {trainingTotal != null && (
                 <div className="flex flex-col items-end">
-                  <span className={`text-[10px] ${isMe ? 'text-white/75' : 'text-slate-400'}`}>Trng</span>
+                  <span className={`text-[10px] ${isMe ? 'text-white/75' : 'text-slate-400'}`}>TRG %</span>
                   <TrainingAttendance attended={trainingAttendance?.[player.id] ?? 0} total={trainingTotal} onAccent={isMe} />
                 </div>
               )}
-              {account && (
-                <span
-                  title={ACCOUNT_DOT[account].title}
-                  className={`liga-account-dot mt-0.5 h-2 w-2 rounded-full ${ACCOUNT_DOT[account].cls}`}
-                />
-              )}
             </div>
 
-            <div className={`relative min-w-0 ${trainingTotal != null ? 'pr-20' : 'pr-6'}`}>
-              <div className="liga-roster-name break-words font-medium leading-snug text-white">
-                {player.jersey_number != null && (
-                  <span className="liga-roster-number liga-meta mr-2 text-xs tabular-nums text-white">
-                    {player.jersey_number}
-                  </span>
-                )}
-                {nameParts(player).map((part, i) =>
-                  part.highlight ? (
-                    <span key={i}>{part.text}</span>
-                  ) : (
-                    <span key={i} className="text-sm font-normal tracking-wide text-slate-400">{part.text}</span>
-                  )
-                )}
-                <RoleTag role={player.role} titles={player.titles} onAccent={isMe} className="ml-1.5 align-middle" />
+            <div className={`relative min-w-0 ${trainingTotal != null ? 'pr-12' : ''}`}>
+              <div className="liga-roster-identity font-medium leading-snug text-white">
+                <span className="liga-roster-name break-words">
+                  {player.jersey_number != null && (
+                    <span className="liga-roster-number liga-meta mr-1.5 text-xs tabular-nums text-white">
+                      {player.jersey_number}
+                    </span>
+                  )}
+                  {nameParts(player).map((part, i) =>
+                    part.highlight ? (
+                      <span key={i}>{part.text}</span>
+                    ) : (
+                      <span key={i} className="text-sm font-normal tracking-wide text-slate-400">{part.text}</span>
+                    )
+                  )}
+                </span>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                {sortPositions(player.position).map((pos) => (
-                  <span
-                    key={pos}
-                    className={`liga-roster-position text-xs font-medium ${
-                      isMe ? 'text-white' : 'text-slate-300'
-                    }`}
-                  >
-                    {pos}
-                  </span>
-                ))}
+              <div className="liga-roster-mobile-meta mt-1">
+                <div className="liga-roster-mobile-meta-line">
+                  {player.position?.length ? (
+                    <span className="liga-position-group">
+                      {sortPositions(player.position).map((pos) => (
+                        <span
+                          key={pos}
+                          className={`liga-roster-position text-xs font-medium ${
+                            isMe ? 'text-white' : 'text-slate-300'
+                          }`}
+                        >
+                          {pos}
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
+                  <RoleTag role={player.role} titles={player.titles} onAccent={isMe} roster />
+                </div>
               </div>
             </div>
 
