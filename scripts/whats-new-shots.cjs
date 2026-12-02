@@ -21,6 +21,7 @@ const MARGIN = 16
  * path:    page to open after signing in
  * prepare: optional steps on the page before the shot
  * clip:    selectors; the shot is the band of the screen that covers them all
+ * margin:  optional padding above and below the clipped area
  */
 /** Fines tab: step back month by month to the latest one with an unpaid fine */
 async function toMonthWithUnpaidFines(page) {
@@ -34,6 +35,41 @@ async function toMonthWithUnpaidFines(page) {
 }
 
 const SHOTS = {
+  // Sign in as an admin with the tour complete and this release already seen.
+  '2026-12-attendance': [
+    {
+      name: 'home-tally',
+      path: '/admin/dashboard',
+      clip: ['.liga-section-title:has(+ .liga-stat-grid):visible', '.liga-stat-grid:visible'],
+    },
+    {
+      name: 'squad-tally',
+      path: '/admin/team',
+      clip: ['.liga-roster-card:nth-child(1)', '.liga-roster-card:nth-child(2)'],
+      margin: 10,
+    },
+    {
+      name: 'edit-attendance',
+      path: '/admin/schedule',
+      async prepare(page) {
+        await page.locator('.liga-event-card').first().getByRole('button').first().click()
+        const editor = page.locator('.liga-attendance-editor')
+        const openEditor = editor.getByRole('button', { name: 'Edit attendance for player' })
+        if (!(await openEditor.isVisible())) {
+          await page.locator('.liga-collapsible-header').filter({ hasText: 'Attendance' }).click()
+        }
+        await openEditor.click()
+        const select = editor.getByLabel('Select player')
+        const players = select.locator('option:not([value=""])')
+        const player = await players.nth((await players.count()) > 1 ? 1 : 0).getAttribute('value')
+        await select.selectOption(player)
+        await editor.getByLabel('Attendance', { exact: true }).selectOption('not_attending')
+        await editor.getByLabel('Reason (optional)').fill('Work commitment')
+      },
+      clip: ['.liga-attendance-editor form'],
+      margin: 8,
+    },
+  ],
   // '2026-11-update-later' isn't here: its shots need a click on Update later, which would change a real RSVP.
   // They were taken from the Schedule row components rendered with demo data instead.
   // Sign in as a Finemaster (or the superadmin) for the + Fine and Delete shots.
@@ -80,7 +116,7 @@ async function main() {
 
   // Behind an HTTPS proxy (cloud sessions), the browser goes through it too
   const proxy = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined
-  const browser = await chromium.launch({ proxy })
+  const browser = await chromium.launch({ proxy, executablePath: process.env.SHOT_BROWSER || undefined })
   try {
     for (const shot of shots) {
       // A fresh sign-in per shot, so one shot's state never leaks into the next
@@ -113,8 +149,9 @@ async function main() {
         boxes.push(box)
       }
       const vh = page.viewportSize().height
-      const top = Math.max(0, Math.min(...boxes.map((b) => b.y)) - MARGIN)
-      const bottom = Math.min(vh, Math.max(...boxes.map((b) => b.y + b.height)) + MARGIN)
+      const margin = shot.margin ?? MARGIN
+      const top = Math.max(0, Math.min(...boxes.map((b) => b.y)) - margin)
+      const bottom = Math.min(vh, Math.max(...boxes.map((b) => b.y + b.height)) + margin)
       const file = path.join(outDir, `${shot.name}.png`)
       await page.screenshot({ path: file, clip: { x: 0, y: top, width: 390, height: bottom - top } })
       console.log(`saved ${path.relative(process.cwd(), file)}`)
