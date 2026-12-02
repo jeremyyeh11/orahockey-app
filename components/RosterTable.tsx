@@ -8,6 +8,7 @@ import {
   goalTypeColumns,
   statColumns,
   statValue,
+  TrainingAttendance,
   type RosterPlayer,
 } from './RosterList'
 import type { AccountStatus } from '@/lib/account'
@@ -29,7 +30,7 @@ const GOAL_TYPES = [
   { key: 'PS', title: 'Penalty stroke goals' },
 ] as const
 
-type SortKey = 'name' | 'number' | (typeof STATS)[number]['key'] | (typeof GOAL_TYPES)[number]['key']
+type SortKey = 'name' | 'number' | 'training' | (typeof STATS)[number]['key'] | (typeof GOAL_TYPES)[number]['key']
 type Sort = { key: SortKey; desc: boolean }
 
 /**
@@ -44,6 +45,8 @@ export default function RosterTable<T extends RosterPlayer>({
   statsMap,
   accountMap,
   recorded,
+  trainingAttendance,
+  trainingTotal,
 }: {
   players: T[]
   myPlayerId: string | null
@@ -53,6 +56,8 @@ export default function RosterTable<T extends RosterPlayer>({
   accountMap?: Map<string, AccountStatus>
   /** What the season recorded — picks the stat columns */
   recorded?: readonly string[]
+  trainingAttendance?: Record<string, number>
+  trainingTotal?: number
 }) {
   // Only the columns this season has, for any position
   const shown = STATS.filter((s) => statColumns(['MID', 'GK'], recorded).includes(s.key))
@@ -64,6 +69,7 @@ export default function RosterTable<T extends RosterPlayer>({
   // -1 = doesn't apply (e.g. CS for outfielders, no jersey number): always sorted last
   const valueOf = (p: T, key: SortKey): number => {
     if (key === 'number') return p.jersey_number ?? -1
+    if (key === 'training') return trainingAttendance?.[p.id] ?? 0
     const row = statsMap?.get(p.id)
     if (!row || !appliesTo(p).includes(key)) return -1
     return statValue(row, key)
@@ -121,6 +127,7 @@ export default function RosterTable<T extends RosterPlayer>({
           <tr>
             {header('number', '#', 'Jersey number', 'right')}
             {header('name', 'Player', 'Name', 'left')}
+            {trainingTotal != null && header('training', 'Trng attendance', 'Training attendance', 'right')}
             <th scope="col" className="px-2 py-2 text-left font-medium uppercase tracking-wide">
               Pos
             </th>
@@ -183,6 +190,11 @@ export default function RosterTable<T extends RosterPlayer>({
                     name
                   )}
                 </th>
+                {trainingTotal != null && (
+                  <td className="liga-meta px-2 py-3 text-right">
+                    <TrainingAttendance attended={trainingAttendance?.[p.id] ?? 0} total={trainingTotal} />
+                  </td>
+                )}
                 <td className="liga-meta whitespace-nowrap px-2 py-3 text-xs text-slate-300">
                   {sortPositions(p.position).join(' ')}
                 </td>

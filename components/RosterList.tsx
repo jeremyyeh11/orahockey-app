@@ -28,6 +28,17 @@ export const ACCOUNT_DOT: Record<AccountStatus, { cls: string; title: string }> 
   pending: { cls: 'border border-slate-400 bg-transparent', title: 'Pending — no email yet' },
 }
 
+/** Started, scheduled training sessions in the selected season. */
+export function TrainingAttendance({ attended, total, onAccent = false }: { attended: number; total: number; onAccent?: boolean }) {
+  const percentage = total > 0 ? Math.round(attended / total * 100) : 0
+  return (
+    <span className="liga-training-attendance inline-flex flex-col items-end tabular-nums" title="Training attendance">
+      <span className="text-xs font-medium text-white">{attended}/{total}</span>
+      <span className={`text-[10px] ${onAccent ? 'text-white/75' : 'text-slate-400'}`}>{percentage}%</span>
+    </span>
+  )
+}
+
 
 function CardShape({ color, count }: { color: 'green' | 'yellow' | 'red'; count: number }) {
   if (count === 0) return null
@@ -154,6 +165,8 @@ export default function RosterList<T extends RosterPlayer>({
   statsMap,
   accountMap,
   recorded,
+  trainingAttendance,
+  trainingTotal,
 }: {
   players: T[]
   myPlayerId: string | null
@@ -163,6 +176,8 @@ export default function RosterList<T extends RosterPlayer>({
   accountMap?: Map<string, AccountStatus>
   /** What the season recorded (lib/season recordedStats) — picks the stat columns */
   recorded?: readonly string[]
+  trainingAttendance?: Record<string, number>
+  trainingTotal?: number
 }) {
   const sorted = [...players].sort((a, b) => {
     // User's row always first
@@ -184,24 +199,28 @@ export default function RosterList<T extends RosterPlayer>({
 
         const inner = (
           <>
-            {player.jersey_number != null && (
-              <span
-                aria-hidden
-                className="liga-roster-number liga-meta pointer-events-none absolute right-8 top-3 select-none text-xs tabular-nums text-white"
-              >
-                {player.jersey_number}
-              </span>
-            )}
+            <div className="absolute right-3 top-3 flex items-start gap-2">
+              {trainingTotal != null && (
+                <div className="flex flex-col items-end">
+                  <span className={`text-[10px] ${isMe ? 'text-white/75' : 'text-slate-400'}`}>Trng</span>
+                  <TrainingAttendance attended={trainingAttendance?.[player.id] ?? 0} total={trainingTotal} onAccent={isMe} />
+                </div>
+              )}
+              {account && (
+                <span
+                  title={ACCOUNT_DOT[account].title}
+                  className={`liga-account-dot mt-0.5 h-2 w-2 rounded-full ${ACCOUNT_DOT[account].cls}`}
+                />
+              )}
+            </div>
 
-            {account && (
-              <span
-                title={ACCOUNT_DOT[account].title}
-                className={`liga-account-dot absolute right-3 top-3.5 h-2 w-2 rounded-full ${ACCOUNT_DOT[account].cls}`}
-              />
-            )}
-
-            <div className="relative min-w-0 pr-12">
+            <div className={`relative min-w-0 ${trainingTotal != null ? 'pr-20' : 'pr-6'}`}>
               <div className="liga-roster-name break-words font-medium leading-snug text-white">
+                {player.jersey_number != null && (
+                  <span className="liga-roster-number liga-meta mr-2 text-xs tabular-nums text-white">
+                    {player.jersey_number}
+                  </span>
+                )}
                 {nameParts(player).map((part, i) =>
                   part.highlight ? (
                     <span key={i}>{part.text}</span>

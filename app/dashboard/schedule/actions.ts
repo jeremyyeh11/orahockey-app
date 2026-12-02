@@ -24,7 +24,7 @@ export const setAttendance = action(async (
 
   if (error) throw new Error(error.message)
 
-  revalidateTabs('schedule', 'home')
+  revalidateTabs('schedule', 'home', 'team')
 })
 
 /** Why I'm out (optional, everyone sees it). Only saved while my answer is Out; blank clears it. */

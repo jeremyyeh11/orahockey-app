@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { ReadEditModal } from './ReadEditModal'
 import { preferredName } from '@/lib/names'
 import { fmtDate, fmtDateTime, fmtDateTimeRange, fmtReport, toDatetimeLocal, toTimeLocal, fromDatetimeLocal } from '@/lib/format'
@@ -11,6 +11,7 @@ import { eventEnd, eventFinesEnabled, eventId, eventMyRespondBy, eventLocation, 
 import { EventStatusControls } from './EventStatusControls'
 import { FINE_AMOUNT, FINE_KIND_NOUN, RSVP_LABEL, type FineReason } from '@/lib/fines'
 import { OutReason } from './OutReason'
+import { AttendanceEditor } from './AttendanceEditor'
 import { RespondBy } from './RespondBy'
 import { FormError, inputCls, labelCls } from './form'
 import { ScheduleTimeFields, readTimeFields } from './ScheduleTimeFields'
@@ -221,6 +222,8 @@ export function EventDetailModal({
   const [localCards, setLocalCards] = useState<CardRow[] | null>(null)
   // Local copy of my attendance status so the UI updates live without refresh
   const [localMyStatus, setLocalMyStatus] = useState<MyStatus | undefined>(myStatus)
+  const [localAttendance, setLocalAttendance] = useState<AttendanceRow[] | null>(null)
+  useEffect(() => { setLocalAttendance(null) }, [attendanceBySession])
 
   if (!item) return null
 
@@ -239,7 +242,9 @@ export function EventDetailModal({
   const statusReason = eventStatusReason(currentItem)
   const endIso = eventEnd(currentItem)
   const editEnd = endIso ? toTimeLocal(endIso) : ''
-  const breakdown = buildBreakdown(attendanceBySession[sessionId], roster)
+  const sessionAttendance = localAttendance ?? attendanceBySession[sessionId] ?? []
+  const myReason = sessionAttendance.find((a) => a.player_id === myPlayerId)?.reason
+  const breakdown = buildBreakdown(sessionAttendance, roster)
   const noReply = breakdown.find((g) => g.label === NO_REPLY)?.players ?? []
   // Reply times: open seasons only (archived ones carry import times)
   const showTimes = !readOnly && breakdown.some((g) => g.players.some((p) => p.at))
@@ -263,7 +268,6 @@ export function EventDetailModal({
   const isTeamListPublished = localTeamListStatus === 'published'
 
   // Get attending player IDs from attendance data
-  const sessionAttendance = attendanceBySession[sessionId] ?? []
   const attendingPlayerIds = new Set(
     sessionAttendance
       .filter((a) => a.status === 'attending')
@@ -394,7 +398,7 @@ export function EventDetailModal({
       <TeamListModal
         game={currentItem.game}
         roster={roster as (PlayerLite & { position: string[] | null; jersey_number: number | null })[]}
-        attendance={attendanceBySession[sessionId] ?? []}
+        attendance={sessionAttendance}
         teamListStatus={localTeamListStatus}
         existingSelections={teamListSelections}
         onClose={() => setShowTeamList(false)}
@@ -564,6 +568,18 @@ export function EventDetailModal({
                   className="mb-3 w-full justify-center"
                 />
               )}
+              {isAdmin && (
+                <AttendanceEditor
+                  sessionId={sessionId}
+                  kind={kind}
+                  roster={roster}
+                  attendance={sessionAttendance}
+                  onSaved={(row) => {
+                    setLocalAttendance([...sessionAttendance.filter((a) => a.player_id !== row.player_id), row])
+                    if (row.player_id === myPlayerId) setLocalMyStatus(row.status)
+                  }}
+                />
+              )}
               {eventMyRespondBy(currentItem, localMyStatus) &&
                 (!localMyStatus || new Date(eventMyRespondBy(currentItem, localMyStatus)!).getTime() > new Date(now).getTime()) && (
                   <RespondBy respondBy={eventMyRespondBy(currentItem, localMyStatus)} finesEnabled={eventFinesEnabled(currentItem)} now={now} countdownOnly className="mb-3" />
@@ -591,9 +607,10 @@ export function EventDetailModal({
               </div>
               {localMyStatus === 'not_attending' && (
                 <OutReason
+                  key={myReason ?? ''}
                   sessionId={sessionId}
                   kind={kind}
-                  initial={sessionAttendance.find((a) => a.player_id === myPlayerId)?.reason}
+                  initial={myReason}
                   disabled={respondingId === sessionId}
                   className="mt-2"
                 />

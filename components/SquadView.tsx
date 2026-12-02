@@ -5,6 +5,7 @@ import { getSeasonSquad, getSelectedSeason, inSeason } from '@/lib/season-server
 import SquadClient, { type SquadPlayer, type WhitelistRow } from '@/components/SquadClient'
 import type { OutsidePlayer } from '@/app/admin/team/ExistingPlayerPicker'
 import type { MatchCardRow } from '@/lib/stats'
+import { getNow } from '@/lib/preview'
 
 /**
  * Shared loader + render for the Squad tab. Used by both the admin and player
@@ -16,6 +17,7 @@ export async function SquadView({ basePath }: { basePath: '/dashboard' | '/admin
   const supabase = createClient()
 
   const [user, season] = await Promise.all([getRequestUser(), getSelectedSeason()])
+  const now = getNow().toISOString()
 
   const [
     { data: me },
@@ -27,6 +29,8 @@ export async function SquadView({ basePath }: { basePath: '/dashboard' | '/admin
     { data: cards },
     { data: whitelist },
     { data: everyone },
+    { data: trainings, error: trainingsError },
+    { data: trainingReplies, error: trainingRepliesError },
   ] = await Promise.all([
     supabase.from('players').select('id, role').eq('auth_user_id', user?.id ?? '').single(),
     getSeasonSquad<SquadPlayer>(season.id, isAdmin ? 'role, titles, email, auth_user_id' : 'role, titles').catch((e: Error) => e),
@@ -40,14 +44,27 @@ export async function SquadView({ basePath }: { basePath: '/dashboard' | '/admin
     isAdmin
       ? supabase.from('players').select('id, full_name, preferred_name, jersey_number, is_active, email').order('full_name', { ascending: true })
       : Promise.resolve({ data: [] as OutsidePlayer[] }),
+    fetchAll(() => inSeason(supabase.from('training_sessions').select('id'), season)
+      .eq('status', 'scheduled').lte('session_date', now).order('id')),
+    fetchAll(() => supabase.from('attendance').select('player_id, session_id')
+      .eq('session_type', 'training').eq('status', 'attending').order('id')),
   ])
 
-  if (players instanceof Error) {
+  if (players instanceof Error || trainingsError || trainingRepliesError) {
+    const loadError = players instanceof Error ? players : trainingsError ?? trainingRepliesError
     return (
       <div className="p-4">
-        <p className="text-sm text-red-400">{players.message}</p>
+        <p className="text-sm text-red-400">{loadError?.message}</p>
       </div>
     )
+  }
+
+  const trainingIds = new Set((trainings ?? []).map((training) => training.id))
+  const trainingAttendance: Record<string, number> = {}
+  for (const reply of trainingReplies ?? []) {
+    if (trainingIds.has(reply.session_id)) {
+      trainingAttendance[reply.player_id] = (trainingAttendance[reply.player_id] ?? 0) + 1
+    }
   }
 
   return (
@@ -59,6 +76,8 @@ export async function SquadView({ basePath }: { basePath: '/dashboard' | '/admin
       stats={stats ?? []}
       potm={potm ?? []}
       attendance={att ?? []}
+      trainingAttendance={trainingAttendance}
+      trainingTotal={trainingIds.size}
       cards={(cards ?? []) as MatchCardRow[]}
       myPlayerId={me?.id ?? null}
       viewerIsSuperadmin={me?.role === 'superadmin'}

@@ -27,6 +27,27 @@ export type WhatsNewViewer = { isAdmin: boolean; fineManager: boolean }
 
 export const RELEASES: Release[] = [
   {
+    id: '2026-12-attendance',
+    date: '2026-12-02',
+    items: [
+      {
+        title: 'Attendance at a glance',
+        body: 'Home shows how many sessions you attended out of the total, with the percentage below.',
+        image: '/whats-new/2026-12-attendance/home-tally.png',
+      },
+      {
+        title: 'Training attendance in Squad',
+        body: 'See each player’s training tally on the right of their card on mobile or in the Trng attendance column on desktop.',
+        image: '/whats-new/2026-12-attendance/squad-tally.png',
+      },
+      {
+        title: 'Admins can edit attendance',
+        body: 'Admins can open an event, tap Edit attendance for player and confirm a response. If they choose Out, they can add an optional reason.',
+        image: '/whats-new/2026-12-attendance/edit-attendance.png',
+      },
+    ],
+  },
+  {
     id: '2026-11-update-later',
     date: '2026-11-28',
     items: [
