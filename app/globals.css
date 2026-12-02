@@ -579,6 +579,7 @@
   flex-wrap: nowrap;
   flex-shrink: 0;
   white-space: nowrap;
+  transform: translateX(calc(-1 * var(--roster-name-unused-width, 0px)));
 }
 
 .liga-ui .liga-roster-mobile-meta {

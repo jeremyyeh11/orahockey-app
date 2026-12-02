@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { LeaderboardRow } from './SeasonStats'
 import {
   CardsCell,
@@ -60,6 +60,34 @@ export default function RosterTable<T extends RosterPlayer>({
   const appliesTo = (p: T) => [...statColumns(p.position, recorded), ...goalTypeColumns(p.position, recorded)]
   const showCards = !recorded || recorded.includes('cards')
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
+  const tableRef = useRef<HTMLTableElement>(null)
+
+  useEffect(() => {
+    const table = tableRef.current
+    if (!table) return
+
+    function alignRoles() {
+      const range = document.createRange()
+      const widths = Array.from(table?.querySelectorAll<HTMLElement>('.liga-roster-name') ?? [], (name) => {
+        range.selectNodeContents(name)
+        // A wrapped name's flex item can be wider than any of its text lines.
+        const unusedWidth = Math.max(0, name.getBoundingClientRect().right - range.getBoundingClientRect().right)
+        return { identity: name.parentElement, unusedWidth }
+      })
+      for (const { identity, unusedWidth } of widths) {
+        identity?.style.setProperty('--roster-name-unused-width', `${unusedWidth}px`)
+      }
+    }
+
+    const observer = new ResizeObserver(alignRoles)
+    observer.observe(table)
+    document.fonts.addEventListener('loadingdone', alignRoles)
+    alignRoles()
+    return () => {
+      observer.disconnect()
+      document.fonts.removeEventListener('loadingdone', alignRoles)
+    }
+  }, [players])
 
   // -1 = doesn't apply (e.g. CS for outfielders, no jersey number): always sorted last
   const valueOf = (p: T, key: SortKey): number => {
@@ -117,7 +145,7 @@ export default function RosterTable<T extends RosterPlayer>({
 
   return (
     <div className="liga-roster-table overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
+      <table ref={tableRef} className="w-full border-collapse text-sm">
         <thead className="liga-meta border-b border-surface-border text-xs text-slate-400">
           <tr>
             {header('number', '#', 'Jersey number', 'right')}
