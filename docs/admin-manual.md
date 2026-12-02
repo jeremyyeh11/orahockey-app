@@ -41,7 +41,7 @@ Admins see the same Home as players (see the [user manual](user-manual.md#home))
 Manage the roster.
 
 - **+ Add Player** (top right) adds a player to the selected season's squad - full name, preferred name, email, jersey number, position(s) (FWD / MID / DEF / GK), and, for the superadmin, their role. Everyone else adds plain players; the superadmin sets roles and titles later. Jersey numbers are kept per season; positions belong to the player across all seasons.
-- **Email is optional.** Leave it blank to add someone before their onboarding details are in - they show as **Pending** (a hollow account dot). Add their email later from their profile's **Account** panel (**Save email**); the **Invite link** appears once it's saved. Once a player has an account, their login email can't be changed from the app.
+- **Email is optional.** Leave it blank to add someone before their onboarding details are in. Their profile's **Account** panel shows **Pending**. Use **Save email** there to add their email and reveal the **Invite link**. Once a player has an account, their login email can't be changed from the app.
 - **Past players:** untick **Add to the MHL1 2027 squad** to add someone who isn't playing this season - they're created inactive and in no season. Attaching them to an archived season (e.g. 2026) is a backend change: send the names and seasons to whoever manages the database.
 - **+ Existing Player** adds players who are already on the books but not in this season's squad (e.g. back after a season out). Tick one or more and tap **Add**. They're marked active, with their last jersey number. The button only shows when someone is missing from the squad.
 - **Removing a player from a season:** open their profile → **Squad** panel → **Remove from 2027**. This is only offered while they have no appearances or stats that season; their RSVPs for the season's upcoming events are cleared too. Once they've played, the panel offers **Mark inactive** instead, which hides them from the squad list but keeps their numbers in the leaderboards. A player who isn't in the squad gets **Add to 2027** in the same panel.
@@ -49,7 +49,7 @@ Manage the roster.
 - Use **Show inactive** to include inactive players in the list. A past season always lists its whole squad.
 - Season stats, **Top Scorers** and **Top Assists** are shown here just like the player view, driven by the selected season. On a computer the roster is a sortable table.
 
-**Inviting players (accounts):** each player has a small account dot - on their card on a phone, in the **Acct** column on a computer: green = account active, amber = invited but not set up yet, grey = no account. Tap a player and use the **Account** panel at the bottom of their profile:
+Open a player from Squad to view their account status and available links in the **Account** panel at the bottom of their profile.
 
 - **Invite link** creates their account and gives you a private one-time setup link - copy it or share straight to WhatsApp. The player opens it and picks their own password. Links expire after 24 hours; generating a new one is always one tap.
 - **Password reset link** does the same for players who already have an account and got locked out (expires after 1 hour).

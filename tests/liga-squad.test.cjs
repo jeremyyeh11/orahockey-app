@@ -77,7 +77,7 @@ function findElement(node, predicate) {
   return null
 }
 
-test('roster identity is wrap-safe Liga metadata, not clipped names or filled position badges', () => {
+test('roster identity keeps names and roles together with full readable text and plain position labels', () => {
   const players = [
     player('b', 'Ben Lee', ['MID']),
     player('a', 'Aaron Tan', ['GK'], { is_active: false }),
@@ -87,7 +87,6 @@ test('roster identity is wrap-safe Liga metadata, not clipped names or filled po
   ]
   const html = render(RosterList, {
     players, myPlayerId: 'me', onSelect() {},
-    accountMap: new Map([['me', 'active'], ['a', 'invited'], ['b', 'none']]),
   })
   const cards = buttonsOf(html)
   assert.equal(cards.length, 3)
@@ -102,6 +101,9 @@ test('roster identity is wrap-safe Liga metadata, not clipped names or filled po
   const name = openingWithClass(cards[0], 'liga-roster-name')
   assert.match(classesOf(name), /\bbreak-words\b/)
   assert.doesNotMatch(classesOf(name), /truncate|whitespace-nowrap/)
+  const styles = fs.readFileSync(path.join(root, 'app/globals.css'), 'utf8')
+  assert.match(styles, /\.liga-ui \.liga-roster-identity-line \{[^}]*flex-wrap: wrap-reverse/)
+  assert.match(styles, /\.liga-ui \.liga-roster-identity \.liga-role-tags \{[^}]*flex-wrap: nowrap/)
   const number = openingWithClass(cards[0], 'liga-roster-number')
   assert.match(classesOf(number), /\btext-xs\b/)
   assert.match(classesOf(number), /\btabular-nums\b/)
@@ -110,13 +112,7 @@ test('roster identity is wrap-safe Liga metadata, not clipped names or filled po
     assert.doesNotMatch(classesOf(tag), /\bbg-|\brounded/, 'positions are plain text')
   }
   assert.equal((html.match(/liga-roster-position/g) ?? []).length, 4)
-  for (const [title, color] of [
-    ['Account active', 'bg-green-400'],
-    ['Invited — not claimed yet', 'bg-amber-400'],
-    ['No account yet', 'bg-slate-500'],
-  ]) {
-    assert.match(html, new RegExp(`title="${title}"[^>]*${color}`))
-  }
+  assert.doesNotMatch(html, /liga-account-dot|Account active|Invited — not claimed yet|No account yet/)
 })
 
 test('season-derived roster stats wrap as 12px tabular value-label pairs while keeping GK rules and sanctions', () => {
@@ -333,7 +329,7 @@ test('Squad headers use the Liga layout with wrapping admin controls while prese
   ]
   // `players` is the season's squad (season_players) as the page loads it
   const propsForSeason = (season) => ({
-    season, players, myPlayerId: 'me', whitelist: [], cards: [], notInSquad: [],
+    season, players, myPlayerId: 'me', cards: [], notInSquad: [],
     games: [{ id: 'game', opponent: 'Opponent', game_date: `${season.label}-05-01T12:00:00Z`, result: 'win', goals_for: 1, goals_against: 0, season_id: season.id }],
     stats: [{ player_id: 'me', game_id: 'game', goals_fg: 1, goals_pc: 0, goals_ps: 0, assists: 0 }],
     potm: [{ player_id: 'me', game_id: 'game', place: 1 }],
@@ -406,38 +402,37 @@ test('desktop roster table: sortable stat columns, keeper rules, and the same ro
   const html = render(RosterTable, {
     players, myPlayerId: 'me', onSelect: (p) => selected.push(p.id),
     statsMap: new Map(leaderboard.map((row) => [row.player.id, row])),
-    accountMap: new Map([['me', 'active'], ['gk', 'invited'], ['top', 'none']]),
   })
   const headers = (html.match(/<th scope="col"[\s\S]*?<\/th>/g) ?? []).map(textOf)
-  assert.deepEqual(headers.map((h) => h.replace(/[↑↓]/g, '').trim()), ['#', 'Player', 'Pos', 'G', 'A', 'CS', 'POTM', 'APP', 'FG', 'PC', 'PS', 'Cards', 'Acct'])
+  assert.deepEqual(headers.map((h) => h.replace(/[↑↓]/g, '').trim()), ['#', 'Player', 'Pos', 'G', 'A', 'CS', 'POTM', 'APP', 'FG', 'PC', 'PS', 'Cards'])
   assert.match(html, /aria-sort="ascending"[^>]*>\s*<button[^>]*title="Name"/, 'defaults to name, ascending')
   const rows = html.match(/<tr class="liga-roster-row[\s\S]*?<\/tr>/g) ?? []
   assert.deepEqual(rows.map((r) => textOf(r.match(/<th scope="row"[\s\S]*?<\/th>/)[0])), ['ZULU MINE (you)', 'ALPHA SCORER', 'KEEPER ONLY'], 'your row first, then A–Z')
   const cells = (r) => (r.match(/<td\b[^>]*>[\s\S]*?<\/td>|<td\b[^>]*\/>/g) ?? []).map(textOf)
-  // # · Pos · G A CS POTM APP (no attendance → no appearances or clean sheets) · FG PC PS (muted) · Cards · Acct
+  // # · Pos · G A CS POTM APP (no attendance → no appearances or clean sheets) · FG PC PS (muted) · Cards
   assert.deepEqual(cells(rows[0]).slice(0, 10), ['9', 'FWD', '1', '2', '', '–', '–', '1', '–', '–'], 'outfielder: CS blank (n/a)')
   assert.deepEqual(cells(rows[2]).slice(0, 10), ['1', 'GK', '', '', '–', '–', '–', '', '', ''], 'keeper: goal columns blank, CS shown')
   assert.match(rows[0], /bg-brand\/15/, 'your row is highlighted')
-  assert.match(rows[1], /<span class="sr-only">No account yet<\/span>/, 'account dot has a text alternative')
+  assert.doesNotMatch(html, /Login account|Acct|No account yet/)
 })
 
-test('training attendance is beside account dots on cards and before position in the table', () => {
+test('training attendance has a compact TRG % label on cards and before position in the table', () => {
   const { default: RosterTable } = load('components/RosterTable.tsx')
   const props = {
     players: [player('me', 'Zulu Mine', ['FWD'], { jersey_number: 9 }), player('a', 'Alpha Player')],
     myPlayerId: 'me',
     trainingAttendance: { me: 5 },
     trainingTotal: 10,
-    accountMap: new Map([['me', 'active']]),
   }
   const cards = buttonsOf(render(RosterList, { ...props, onSelect() {} }))
   assert.match(cards[0], /liga-training-attendance[\s\S]*?>5\/10<[\s\S]*?>50%</)
   assert.match(cards[1], /liga-training-attendance[\s\S]*?>0\/10<[\s\S]*?>0%</)
-  assert.match(cards[0], /title="Account active"/, 'the admin account state remains visible')
+  assert.match(cards[0], />TRG %</)
+  assert.doesNotMatch(cards[0], /liga-account-dot/)
   assert.ok(cards[0].indexOf('liga-roster-number') < cards[0].indexOf('ZULU'), 'jersey precedes the name')
   const table = render(RosterTable, props)
   const headers = (table.match(/<th scope="col"[\s\S]*?<\/th>/g) ?? []).map(textOf)
-  assert.deepEqual(headers.slice(0, 4).map((h) => h.replace(/[↑↓]/g, '').trim()), ['#', 'Player', 'Trng attendance', 'Pos'])
+  assert.deepEqual(headers.slice(0, 4).map((h) => h.replace(/[↑↓]/g, '').trim()), ['#', 'Player', 'TRG %', 'Pos'])
   assert.match(table, /title="Training attendance"/)
   assert.doesNotMatch(render(RosterList, { ...props, trainingTotal: 0 }), /NaN|Infinity/)
 })
@@ -570,13 +565,11 @@ test('squad membership is admin-only and open-season-only', () => {
 })
 
 test('pending players: added without an email, shown as pending, invited only once an email is saved', () => {
-  const { ACCOUNT_DOT } = load('components/RosterList.tsx')
   const { accountStatusOf } = load('lib/account.ts')
   assert.equal(accountStatusOf({ email: null, auth_user_id: null }, null), 'pending')
   assert.equal(accountStatusOf({ email: 'a@b.co', auth_user_id: null }, null), 'none')
   assert.equal(accountStatusOf({ email: 'a@b.co', auth_user_id: null }, '2026-10-01'), 'invited')
   assert.equal(accountStatusOf({ email: 'a@b.co', auth_user_id: 'u' }, null), 'active')
-  assert.match(ACCOUNT_DOT.pending.title, /Pending/)
 
   const stubs = {
     addPlayersToSeason: async () => {}, removePlayerFromSeason: async () => {}, togglePlayerActive: async () => {},
@@ -1129,7 +1122,7 @@ test('role tags: a coloured chip per title, grey for untitled Admins, a shimmeri
   assert.match(read('components/RosterTable.tsx'), /<RoleTag role=\{p\.role\} titles=\{p\.titles\}/)
   assert.match(read('components/PlayerProfilePage.tsx'), /<RoleTag role=\{player\.role\} titles=\{player\.titles\}/)
   assert.match(read('components/MyProfile.tsx'), /<RoleTag role=\{player\.role\} titles=\{player\.titles\}/)
-  assert.match(read('components/SquadView.tsx'), /isAdmin \? 'role, titles, email, auth_user_id' : 'role, titles'/)
+  assert.match(read('components/SquadView.tsx'), /getSeasonSquad<SquadPlayer>\(season\.id, 'role, titles'\)/)
   assert.match(read('app/globals.css'), /\.liga-role-super \{[\s\S]*?animation: liga-role-shimmer/)
   assert.match(read('app/globals.css'), /\.liga-role-chip \{[\s\S]*?border-radius: 9999px/)
 
