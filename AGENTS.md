@@ -138,6 +138,8 @@ Take the tour starts it. Releases in `lib/whats-new.ts` newer than `seen_release
 after the tour for an existing player; items with `only: 'admin'` / `only: 'fines'` go to admins / fine managers
 only. A new account (no row) has its tour count as seeing every current release (`finishTour(markSeen)`,
 `markWhatsNewSeen` in `app/dashboard/profile/actions.ts`). Profile has Take the tour / What's new.
+Vercel production saves onboarding to Supabase. Preview and local builds keep their changes in
+per-player cookies for the current origin, so testing a release leaves production acknowledgments alone.
 
 All tables have RLS enabled. `is_admin()` SQL function used in policies.
 
@@ -237,16 +239,19 @@ gh pr create --fill
 
 ### Production rollout
 
-Every new What's new release starts unseen for its intended audience in production.
+Every new What's new release starts unseen for its intended audience in production. The app compares the
+fresh release ID with the player's last production acknowledgment.
 
-1. Give each release a fresh ID. Preview and production share Supabase, so use sample data for preview tests
-   that dismiss the announcement or complete the tour.
-2. After preview QA and immediately before merging, check Supabase `public.player_onboarding.seen_release`
-   for the incoming ID. If any rows already have it, set only those rows back to the previous production
-   release ID (or `NULL` for the first release). Verify that no rows still have the incoming ID. Older IDs
-   already make the new release unseen. Preserve `tour_done_at` and all other release flags.
+1. Give each release a fresh ID. Keep Vercel's **Automatically expose System Environment Variables**
+   enabled so the app can identify production through `VERCEL_ENV=production`.
+2. Test the popup in preview. Dismissing it or completing the tour saves to the preview's cookies.
+   Production reads and writes its own acknowledgments in Supabase, so routine rollouts require no reset.
 3. After Vercel deploys, use an eligible account with a completed tour to verify the popup opens on
    Home. Dismiss it, then refresh and verify it stays closed. Keep acknowledgments made after launch.
+
+If a legacy preview already wrote the incoming ID to Supabase, before merging restore only those rows
+to the previous production release ID (or `NULL` for the first release). Preserve the tour and older
+acknowledgments, and verify that no rows still have the incoming ID.
 
 ## Tests
 ```bash

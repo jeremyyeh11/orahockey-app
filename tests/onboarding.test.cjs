@@ -120,3 +120,117 @@ test('everyone gets the tour until they finish it once; existing players see Wha
   assert.match(src, /state\?\.tourDone \? unseen : \[\]/, 'What’s new waits for the tour')
   assert.doesNotMatch(read('lib/whats-new.ts'), /action\?: 'tour'/, 'What’s new no longer advertises the tour')
 })
+
+function onboardingRuntime(environment, rows = new Map(), cookieValues = new Map()) {
+  let playerId = 'player-a'
+  const writes = []
+  const cookieWrites = []
+  const latest = loadTs('lib/whats-new.ts')
+  const client = {
+    from(table) {
+      let selectedPlayer = playerId
+      const query = {
+        select() { return query },
+        eq(column, value) { if (column === 'player_id') selectedPlayer = value; return query },
+        async maybeSingle() {
+          return { data: table === 'players' ? { id: playerId } : rows.get(selectedPlayer) ?? null, error: null }
+        },
+        async upsert(row) {
+          writes.push(row)
+          rows.set(row.player_id, { ...rows.get(row.player_id), ...row })
+          return { error: null }
+        },
+      }
+      return query
+    },
+  }
+  const modules = new Map()
+  function load(file) {
+    if (modules.has(file)) return modules.get(file)
+    const { outputText } = ts.transpileModule(read(file), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    })
+    const mod = { exports: {} }
+    const req = (name) => {
+      if (name === '@/lib/supabase/server') return { createClient: () => client }
+      if (name === '@/lib/supabase/request-user') return { getRequestUser: async () => ({ id: playerId }) }
+      if (name === '@/lib/action-helpers') return { action: (fn) => fn, requirePlayerId: async () => playerId }
+      if (name === '@/lib/constants' || name === '@/lib/photos-server') return {}
+      if (name === '@/lib/whats-new') return latest
+      if (name === '@/lib/onboarding-server') return load('lib/onboarding-server.ts')
+      if (name === 'next/headers') return { cookies: () => ({
+        get: (name) => cookieValues.has(name) ? { value: cookieValues.get(name) } : undefined,
+        set(name, value, options) { cookieValues.set(name, value); cookieWrites.push({ name, options }) },
+      }) }
+      throw new Error(`Unexpected import ${name}`)
+    }
+    new Function('require', 'module', 'exports', 'process', outputText)(req, mod, mod.exports, { env: { VERCEL_ENV: environment } })
+    modules.set(file, mod.exports)
+    return mod.exports
+  }
+  return {
+    ...load('lib/onboarding-server.ts'),
+    ...load('app/dashboard/profile/actions.ts'),
+    latest,
+    writes,
+    cookieWrites,
+    setPlayer(id) { playerId = id },
+  }
+}
+
+test('preview and local release acknowledgments stay in account-scoped cookies and leave production unseen', async () => {
+  for (const environment of ['preview', 'development', undefined]) {
+    const rows = new Map([
+      ['player-a', { tour_done_at: '2026-11-01', seen_release: '2026-11-update-later' }],
+      ['player-b', { tour_done_at: '2026-11-01', seen_release: '2026-11-update-later' }],
+    ])
+    const cookieValues = new Map()
+    const preview = onboardingRuntime(environment, rows, cookieValues)
+    await preview.markWhatsNewSeen()
+    assert.equal((await preview.getOnboarding()).seenRelease, preview.latest.LATEST_RELEASE_ID)
+    assert.equal(preview.writes.length, 0)
+    assert.equal(rows.get('player-a').seen_release, '2026-11-update-later')
+    assert.equal(preview.cookieWrites[0].options.httpOnly, true)
+    assert.equal(preview.cookieWrites[0].options.sameSite, 'lax')
+    assert.equal(preview.cookieWrites[0].options.secure, environment === 'preview')
+    assert.equal(preview.cookieWrites[0].options.domain, undefined, 'cookie stays on the current host')
+    preview.setPlayer('player-b')
+    assert.equal((await preview.getOnboarding()).seenRelease, '2026-11-update-later')
+    const production = onboardingRuntime('production', rows, cookieValues)
+    const state = await production.getOnboarding()
+    assert.ok(production.latest.unseenReleases(state.seenRelease, { isAdmin: true, fineManager: true })
+      .some((release) => release.id === production.latest.LATEST_RELEASE_ID))
+    await production.markWhatsNewSeen()
+    assert.equal(rows.get('player-a').seen_release, production.latest.LATEST_RELEASE_ID)
+    assert.equal(production.writes.length, 1)
+    assert.equal(production.cookieWrites.length, 0)
+  }
+})
+
+test('preview first-tour completion leaves the production tour due and production saves its own completion', async () => {
+  const rows = new Map()
+  const cookieValues = new Map()
+  const preview = onboardingRuntime('preview', rows, cookieValues)
+  assert.deepEqual(await preview.getOnboarding(), { isNew: true, tourDone: false, seenRelease: null })
+  await preview.finishTour(true)
+  assert.deepEqual(await preview.getOnboarding(), { isNew: false, tourDone: true, seenRelease: preview.latest.LATEST_RELEASE_ID })
+  assert.equal(preview.writes.length, 0)
+  const production = onboardingRuntime('production', rows, cookieValues)
+  assert.deepEqual(await production.getOnboarding(), { isNew: true, tourDone: false, seenRelease: null })
+  await production.finishTour(true)
+  assert.equal(production.writes.length, 1)
+  assert.ok(rows.get('player-a').tour_done_at)
+  assert.equal(rows.get('player-a').seen_release, production.latest.LATEST_RELEASE_ID)
+  assert.equal(production.cookieWrites.length, 0)
+})
+
+test('preview tour completion preserves an existing release acknowledgment and newer production progress', async () => {
+  const rows = new Map([['player-a', { tour_done_at: '2026-11-01', seen_release: '2026-11-fines' }]])
+  const preview = onboardingRuntime('preview', rows)
+  await preview.markWhatsNewSeen()
+  await preview.finishTour(false)
+  assert.equal((await preview.getOnboarding()).seenRelease, preview.latest.LATEST_RELEASE_ID)
+  rows.set('player-a', { tour_done_at: '2026-11-01', seen_release: preview.latest.LATEST_RELEASE_ID })
+  preview.savePreviewOnboarding('player-a', { seenRelease: '2026-11-fines' })
+  assert.equal((await preview.getOnboarding()).seenRelease, preview.latest.LATEST_RELEASE_ID)
+})
