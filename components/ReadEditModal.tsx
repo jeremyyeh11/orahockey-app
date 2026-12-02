@@ -96,7 +96,7 @@ export function ReadEditModal({
               disabled={isPending}
               className="liga-button liga-button-secondary flex-1 rounded-lg border border-surface-border py-2.5 text-sm font-medium text-slate-300 transition hover:bg-slate-700 disabled:opacity-50"
             >
-              Discard changes
+              Cancel
             </button>
             <button
               type="button"
