@@ -27,6 +27,27 @@ export type WhatsNewViewer = { isAdmin: boolean; fineManager: boolean }
 
 export const RELEASES: Release[] = [
   {
+    id: '2026-12-late-changes',
+    date: '2026-12-11',
+    items: [
+      {
+        title: 'Only backing out is fined',
+        body: 'In the last 24h before the start, changing from I’m in to Out is a $5 late change. Switching to I’m in is always free.',
+        image: '/whats-new/2026-12-late-changes/rules.png',
+      },
+      {
+        title: 'A warning before you back out',
+        body: 'Tap Out late while you’re in and the app checks first: Keep I’m in, or Change anyway and take the fine.',
+        image: '/whats-new/2026-12-late-changes/confirm.png',
+      },
+      {
+        title: 'Update later closes 24h before',
+        body: 'In the last 24h before the start, Update later is greyed out. Pick I’m in or Out.',
+        image: '/whats-new/2026-12-late-changes/update-later-off.png',
+      },
+    ],
+  },
+  {
     id: '2026-12-attendance',
     date: '2026-12-02',
     items: [
