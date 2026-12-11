@@ -85,7 +85,16 @@ export function warnLateChange(
   return !alreadyFined && isBackingOut(from, to) && inLateWindow(entry, now)
 }
 
-/** Longest "why I'm out" (attendance.reason, 033) */
+/**
+ * The I'm in note ("15 min late", attendance.reason, 046) locks 24h before the start,
+ * fines or not, so it can't announce lateness at the last minute. Mirrors the
+ * attendance_clear_reason trigger. Training lateness is a fine added by hand.
+ */
+export function attendingNoteLocked(start: string | null | undefined, now: Date) {
+  return !!start && now.getTime() >= new Date(start).getTime() - LATE_CHANGE_WINDOW_MS
+}
+
+/** Longest "why I'm out" / I'm in note (attendance.reason, 033 / 046) */
 export const OUT_REASON_MAX = 200
 
 // ── Respond-by ──────────────────────────────────────────────
