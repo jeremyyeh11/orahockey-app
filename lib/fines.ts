@@ -43,6 +43,47 @@ export function myRespondBy(respondBy: string | null | undefined, start: string 
   return new Date(decideByMs(respondBy, start)).toISOString()
 }
 
+// ── Last-minute window ──────────────────────────────────────
+
+/** What the last-minute rules need to know about a game, training or team event */
+export type LateWindowEntry = {
+  respondBy: string | null | undefined
+  start: string | null | undefined
+  finesEnabled: boolean | null | undefined
+}
+
+/**
+ * Inside the last-minute window: from the decide-by (24h before the start, or the
+ * respond-by if that's later) until the start, on an entry with fines on. In it,
+ * backing out of I'm in is a late change and "Update later" can't be picked.
+ */
+export function inLateWindow(entry: LateWindowEntry, now: Date) {
+  if (!entry.finesEnabled || !entry.respondBy || !entry.start) return false
+  const t = now.getTime()
+  return t >= decideByMs(entry.respondBy, entry.start) && t < new Date(entry.start).getTime()
+}
+
+/** Backing out: from I'm in to Update later or Out — the only change that's fined */
+export const isBackingOut = (from: RsvpStatus | null | undefined, to: RsvpStatus) => from === 'attending' && to !== 'attending'
+
+/** "Update later" can be picked outside the window, or kept by someone already on it */
+export const canPickUpdateLater = (entry: LateWindowEntry, current: RsvpStatus | null | undefined, now: Date) =>
+  current === 'maybe' || !inLateWindow(entry, now)
+
+/**
+ * Warn before this change? Backing out inside the window costs a late-change fine,
+ * unless the player is already fined for this entry (at most one fine per entry).
+ */
+export function warnLateChange(
+  entry: LateWindowEntry,
+  from: RsvpStatus | null | undefined,
+  to: RsvpStatus,
+  now: Date,
+  alreadyFined = false
+) {
+  return !alreadyFined && isBackingOut(from, to) && inLateWindow(entry, now)
+}
+
 /** Longest "why I'm out" (attendance.reason, 033) */
 export const OUT_REASON_MAX = 200
 
