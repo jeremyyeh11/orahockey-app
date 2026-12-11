@@ -61,7 +61,7 @@ export function RsvpButtons({
             title={closed ? UPDATE_LATER_CLOSED : undefined}
             aria-label={closed ? `${label}: ${UPDATE_LATER_CLOSED}` : undefined}
             className={`liga-button flex-1 rounded-lg py-2 text-xs font-semibold transition ${
-              closed ? 'cursor-not-allowed opacity-40' : 'disabled:opacity-60'
+              closed ? 'liga-rsvp-closed cursor-not-allowed opacity-40' : 'disabled:opacity-60'
             } ${styles[value === choice ? choice : 'idle']}`}
           >
             {label}

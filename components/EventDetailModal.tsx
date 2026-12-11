@@ -614,7 +614,7 @@ export function EventDetailModal({
                     title={status === 'maybe' && updateLaterClosed ? UPDATE_LATER_CLOSED : undefined}
                     aria-label={status === 'maybe' && updateLaterClosed ? `${RSVP_LABEL.maybe}: ${UPDATE_LATER_CLOSED}` : undefined}
                     className={`liga-button liga-attendance-choice flex-1 rounded-lg py-2 text-xs font-semibold transition disabled:opacity-40 ${
-                      status === 'maybe' && updateLaterClosed ? 'cursor-not-allowed ' : ''
+                      status === 'maybe' && updateLaterClosed ? 'liga-rsvp-closed cursor-not-allowed ' : ''
                     }${
                       localMyStatus === status
                         ? status === 'attending'
