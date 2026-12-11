@@ -2,7 +2,7 @@ import { fmtReport, fmtTimeRange, dateBlock } from '@/lib/format'
 import { GAME_TYPE_LABEL, gameTitle } from '@/lib/constants'
 import type { Game, Training, TeamEvent } from '@/components/EventDetailModal'
 import { STATUS_LABEL, type EventStatus } from '@/lib/event-status'
-import { myRespondBy } from '@/lib/fines'
+import { myRespondBy, type LateWindowEntry } from '@/lib/fines'
 
 export type EventItem =
   | { kind: 'game'; date: string; game: Game }
@@ -49,6 +49,11 @@ export function eventMyRespondBy(item: EventItem, status: string | null | undefi
 /** Whether a late or missing reply is fined */
 export function eventFinesEnabled(item: EventItem) {
   return (item.kind === 'game' ? item.game.fines_enabled : item.kind === 'training' ? item.training.fines_enabled : item.event.fines_enabled) ?? false
+}
+
+/** What the last-minute rules need (lib/fines.ts inLateWindow): respond-by, start, fines on */
+export function eventLateWindow(item: EventItem): LateWindowEntry {
+  return { respondBy: eventRespondBy(item), start: item.date, finesEnabled: eventFinesEnabled(item) }
 }
 
 export function eventNotes(item: EventItem) {

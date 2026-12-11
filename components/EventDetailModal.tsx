@@ -7,9 +7,11 @@ import { fmtDate, fmtDateTime, fmtDateTimeRange, fmtReport, toDatetimeLocal, toT
 import { chaseText } from '@/lib/chase'
 import { CopyNamesButton } from './CopyNamesButton'
 import type { EventInput, GameInput, TrainingInput } from '@/app/admin/schedule/actions'
-import { eventEnd, eventFinesEnabled, eventId, eventMyRespondBy, eventLocation, eventNotes, eventReportMinutes, eventRespondBy, eventStatus, eventStatusReason, eventTitle, STATUS_CLS, type EventItem } from './EventRow'
+import { eventEnd, eventFinesEnabled, eventId, eventLateWindow, eventMyRespondBy, eventLocation, eventNotes, eventReportMinutes, eventRespondBy, eventStatus, eventStatusReason, eventTitle, STATUS_CLS, type EventItem } from './EventRow'
 import { EventStatusControls } from './EventStatusControls'
-import { FINE_AMOUNT, FINE_KIND_NOUN, RSVP_LABEL, type FineReason } from '@/lib/fines'
+import { FINE_AMOUNT, FINE_KIND_NOUN, RSVP_LABEL, canPickUpdateLater, type FineReason } from '@/lib/fines'
+import { useLateChangeConfirm } from './LateChangeConfirm'
+import { UPDATE_LATER_CLOSED } from './RsvpButtons'
 import { OutReason } from './OutReason'
 import { AttendanceEditor } from './AttendanceEditor'
 import { RespondBy } from './RespondBy'
@@ -224,6 +226,7 @@ export function EventDetailModal({
   const [localMyStatus, setLocalMyStatus] = useState<MyStatus | undefined>(myStatus)
   const [localAttendance, setLocalAttendance] = useState<AttendanceRow[] | null>(null)
   useEffect(() => { setLocalAttendance(null) }, [attendanceBySession])
+  const { checkLateChange, lateChangeConfirm } = useLateChangeConfirm(now)
 
   if (!item) return null
 
@@ -305,10 +308,27 @@ export function EventDetailModal({
   const teamListDefaultOpen = stage !== 'result'
   const attendanceDefaultOpen = stage === 'pre'
 
+  // Last-minute window: Update later greyed out; backing out of I'm in asks first,
+  // unless I'm already fined for this entry (at most one fine per entry)
+  const lateEntry = eventLateWindow(currentItem)
+  const updateLaterClosed = !canPickUpdateLater(lateEntry, localMyStatus, new Date(now))
+  const alreadyFined = !!fined?.[myPlayerId]?.length
+
   function handleRespond(status: MyStatus) {
+    checkLateChange({ kind, entry: lateEntry, from: localMyStatus, to: status, alreadyFined }, () => saveRespond(status))
+  }
+
+  function saveRespond(status: MyStatus) {
+    const prev = localMyStatus
     setLocalMyStatus(status)
     setRespondingId(sessionId)
-    unwrap(setAttendance(sessionId, kind, status)).finally(() => setRespondingId(null))
+    unwrap(setAttendance(sessionId, kind, status))
+      .catch((err) => {
+        // e.g. too close to the start for Update later: put the old answer back
+        console.error(err)
+        setLocalMyStatus(prev)
+      })
+      .finally(() => setRespondingId(null))
   }
 
   function runAdminAction(action: () => Promise<void> | undefined, onDone?: () => void) {
@@ -590,8 +610,12 @@ export function EventDetailModal({
                   <button
                     key={status}
                     onClick={() => handleRespond(status)}
-                    disabled={respondingId === sessionId}
+                    disabled={respondingId === sessionId || (status === 'maybe' && updateLaterClosed)}
+                    title={status === 'maybe' && updateLaterClosed ? UPDATE_LATER_CLOSED : undefined}
+                    aria-label={status === 'maybe' && updateLaterClosed ? `${RSVP_LABEL.maybe}: ${UPDATE_LATER_CLOSED}` : undefined}
                     className={`liga-button liga-attendance-choice flex-1 rounded-lg py-2 text-xs font-semibold transition disabled:opacity-40 ${
+                      status === 'maybe' && updateLaterClosed ? 'cursor-not-allowed ' : ''
+                    }${
                       localMyStatus === status
                         ? status === 'attending'
                           ? 'bg-accent text-white ring-1 ring-white/10'
@@ -615,6 +639,7 @@ export function EventDetailModal({
                   className="mt-2"
                 />
               )}
+              {lateChangeConfirm}
             </div>
             )}
 
