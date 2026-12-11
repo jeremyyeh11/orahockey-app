@@ -33,8 +33,8 @@ test('authenticated app typography, controls and shell are scoped to app routes'
   assert.equal(declarations('.liga-ui .liga-event-card.card')['border-bottom'], '1px solid #323238')
   // RSVP: one compact bordered group (Home cards and schedule rows), never spread across the row
   assert.match(read('components/RsvpButtons.tsx'), /liga-rsvp flex gap-2 lg:max-w-sm/)
-  assert.match(read('components/ScheduleClient.tsx'), /<RsvpButtons value=\{mine\}/)
-  assert.match(read('components/HomeRsvp.tsx'), /<RsvpButtons /)
+  assert.match(read('components/ScheduleClient.tsx'), /<RsvpButtons\s+value=\{mine\}/)
+  assert.match(read('components/HomeRsvp.tsx'), /<RsvpButtons\s/)
   assert.deepEqual(declarations('.liga-ui .liga-event-actions .liga-button'), {}, 'no spread-out action styles left')
   assert.equal(declarations('.liga-ui .liga-meta')['font-family'], 'var(--font-liga-mono), ui-monospace, monospace')
   assert.equal(declarations('.liga-ui .liga-button')['min-height'], '44px')
@@ -204,7 +204,7 @@ test('admins and players share one Home dashboard', () => {
   // Next up: one card per type, soonest featured; RSVP only where the season can change
   assert.match(home, /featured=\{i === 0\}/)
   assert.match(home, /rsvp=\{season\.locked \? undefined : myStatusOf\(item\)\}/)
-  assert.match(home, /<HomeRsvp sessionId=\{next\.id\} kind=\{next\.kind\}/)
+  assert.match(home, /<HomeRsvp\s+sessionId=\{next\.id\}\s+kind=\{next\.kind\}/)
 })
 
 test('Home leads with the selected season and keeps all-time stats below it', () => {
@@ -245,7 +245,7 @@ test('locked seasons are read-only in the app, admins included', () => {
   const schedule = read('components/ScheduleClient.tsx')
   assert.match(schedule, /const readOnly = season\.locked/)
   assert.match(schedule, /readOnly=\{readOnly\}/, 'schedule passes read-only to event details')
-  assert.match(schedule, /const open = !readOnly && [\s\S]*\{open && \(\s*<RsvpButtons /, 'schedule hides RSVP buttons')
+  assert.match(schedule, /const open = !readOnly && [\s\S]*\{open && \(\s*<RsvpButtons\s/, 'schedule hides RSVP buttons')
   assert.match(schedule, /\{isAdmin && !readOnly && \(\s*<div className="flex flex-wrap items-center gap-2">\s*<button\s+onClick=\{\(\) => setAddModal\('event'\)\}/, 'no add buttons')
   for (const fn of ['addGame', 'addTraining']) {
     assert.match(read('app/admin/schedule/actions.ts'), new RegExp(`export const ${fn} = action[\\s\\S]*?requireOpenSeason\\(\\)[\\s\\S]*?season_id: season\\.id`), `${fn} writes into the open selected season`)
@@ -316,20 +316,25 @@ test('server components never call functions exported from client modules', () =
   assert.deepEqual(offenders, [])
 })
 
-test('RSVP: "Update later" (stored as maybe), and an optional reason box under the buttons while Out', () => {
+test('RSVP: "Update later" (stored as maybe), and an optional note box under the buttons while I\'m in or Out', () => {
   assert.match(read('lib/fines.ts'), /maybe: 'Update later'/)
   for (const file of ['components/RsvpButtons.tsx', 'components/EventDetailModal.tsx', 'components/FinesClient.tsx', 'components/EventRow.tsx']) {
     assert.doesNotMatch(read(file), /'Maybe'/, `${file} says Update later, not Maybe`)
   }
-  // The reason box sits after the buttons, only while the answer is Out
-  assert.match(read('components/HomeRsvp.tsx'), /<RsvpButtons [\s\S]*\{mine === 'not_attending' && \(\s*<OutReason /)
-  assert.match(read('components/ScheduleClient.tsx'), /<RsvpButtons [\s\S]*\{open && mine === 'not_attending' && \(\s*<OutReason/)
-  assert.match(read('components/EventDetailModal.tsx'), /RSVP_LABEL\[status\][\s\S]*\{localMyStatus === 'not_attending' && \(\s*<OutReason/)
-  // Everyone sees it in the attendance list; the database keeps it only while Out
-  assert.match(read('components/EventDetailModal.tsx'), /\{reason && <span className=\{`liga-out-reason-text/)
-  const migration = read('supabase/migrations/033_attendance_reason.sql')
-  assert.match(migration, /if new\.status <> 'not_attending' then\s+new\.reason := null;/)
-  assert.match(read('app/dashboard/schedule/actions.ts'), /export const setOutReason = action[\s\S]*?\.eq\('status', 'not_attending'\)/)
+  // The note box sits after the buttons, only while the answer is I'm in or Out, keyed by the answer
+  assert.match(read('components/HomeRsvp.tsx'), /<RsvpButtons\s[\s\S]*\{\(mine === 'attending' \|\| mine === 'not_attending'\) && \(\s*<AttendanceNote\s+key=\{`\$\{mine\}-/)
+  assert.match(read('components/ScheduleClient.tsx'), /<RsvpButtons\s[\s\S]*\{open && \(mine === 'attending' \|\| mine === 'not_attending'\) && \(\s*<AttendanceNote\s+key=\{`\$\{id\}-\$\{mine\}-/)
+  assert.match(read('components/EventDetailModal.tsx'), /RSVP_LABEL\[status\][\s\S]*\{\(localMyStatus === 'attending' \|\| localMyStatus === 'not_attending'\) && \(\s*<AttendanceNote\s+key=\{`\$\{localMyStatus\}-/)
+  assert.doesNotMatch(read('components/AttendanceNote.tsx'), /new Date\(\)/, 'the lock uses the page\'s now')
+  // Everyone sees it in the attendance list, on Attending and Not attending
+  const detail = read('components/EventDetailModal.tsx')
+  assert.match(detail, /\{reason && <span className=\{`liga-out-reason-text/)
+  assert.match(detail, /\{ label: 'Attending', players: groups\.attending\.map\(\(p\) => \(\{ [^}]*reason: p\.reason \}\)\) \}/)
+  assert.match(detail, /\{ label: 'Not attending', players: groups\.not_attending\.map\(\(p\) => \(\{ [^}]*reason: p\.reason \}\)\) \}/)
+  // The database keeps it only while I'm in or Out, and changing the answer clears it
+  const migration = read('supabase/migrations/046_attending_note.sql')
+  assert.match(migration, /if new\.status not in \('attending', 'not_attending'\) then\s+new\.reason := null;/)
+  assert.match(read('app/dashboard/schedule/actions.ts'), /export const setAttendanceNote = action[\s\S]*?\.eq\('status', status\)/)
 })
 
 test('anyone can copy who still needs to reply (event) or vote (open poll) to chase them', () => {

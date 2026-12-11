@@ -34,7 +34,65 @@ async function toMonthWithUnpaidFines(page) {
   throw new Error('No month with unpaid fines in the last year')
 }
 
+/**
+ * Debug mode's preview date (superadmin only): pages render as of noon that day.
+ * Set PREVIEW_DATE to a day inside the last 24h before a fines-on entry you're In for,
+ * and NOTE_PREVIEW_DATE to a day more than 24h before it (the note box still open).
+ */
+/** Close whatever opened on its own (the tour, or What's new for this very release) */
+async function dismissPopups(page) {
+  for (let i = 0; i < 5 && (await page.locator('.liga-modal').count()) > 0; i++) {
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(400)
+  }
+}
+
+async function previewDate(page, day = process.env.PREVIEW_DATE) {
+  if (!day) throw new Error('Set PREVIEW_DATE=YYYY-MM-DD (the day before a fines-on entry you are In for)')
+  await page.context().addCookies([{ name: 'ora-preview-date', value: day, url: BASE_URL }])
+  await page.reload()
+  await page.waitForLoadState('networkidle')
+  await dismissPopups(page)
+}
+
 const SHOTS = {
+  // Sign in as the superadmin (the preview date needs debug mode), tour done and this release seen.
+  // Nothing is saved: the confirm shot taps Out and stops at the warning.
+  '2026-12-late-changes': [
+    {
+      name: 'rules',
+      path: '/admin/fines',
+      async prepare(page) {
+        await dismissPopups(page)
+        await page.getByRole('button', { name: 'How fines work' }).click()
+      },
+      clip: ['.liga-fine-rules-body > div:first-child'],
+    },
+    {
+      name: 'update-later-off',
+      path: '/admin/dashboard',
+      prepare: previewDate,
+      clip: ['.liga-home-rsvp', '.liga-attendance-note'],
+      margin: 14,
+    },
+    {
+      name: 'confirm',
+      path: '/admin/dashboard',
+      async prepare(page) {
+        await previewDate(page)
+        await page.locator('.liga-home-rsvp').first().getByRole('button', { name: 'Out', exact: true }).click()
+        await page.waitForTimeout(300)
+      },
+      clip: ['.liga-modal-panel'],
+    },
+    {
+      name: 'in-note',
+      path: '/admin/dashboard',
+      prepare: (page) => previewDate(page, process.env.NOTE_PREVIEW_DATE),
+      clip: ['.liga-home-rsvp', '.liga-attendance-note'],
+      margin: 14,
+    },
+  ],
   // Sign in as an admin with the tour complete and this release already seen.
   '2026-12-attendance': [
     {

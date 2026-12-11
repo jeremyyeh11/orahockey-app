@@ -9,8 +9,9 @@ import { fmtDate, toDatetimeLocal } from '@/lib/format'
 export const FINE_AMOUNT = 5
 
 /**
- * Changing your RSVP this close to the start (without telling the coaching
- * committee) is fined — and "Update later" must be settled before it starts
+ * The last-minute window: 24h before the start (from the respond-by, if later).
+ * Backing out of I'm in inside it is fined, and "Update later" must be settled
+ * before it starts
  */
 export const LATE_CHANGE_WINDOW_MS = 24 * 60 * 60 * 1000
 
@@ -43,7 +44,57 @@ export function myRespondBy(respondBy: string | null | undefined, start: string 
   return new Date(decideByMs(respondBy, start)).toISOString()
 }
 
-/** Longest "why I'm out" (attendance.reason, 033) */
+// ── Last-minute window ──────────────────────────────────────
+
+/** What the last-minute rules need to know about a game, training or team event */
+export type LateWindowEntry = {
+  respondBy: string | null | undefined
+  start: string | null | undefined
+  finesEnabled: boolean | null | undefined
+}
+
+/**
+ * Inside the last-minute window: from the decide-by (24h before the start, or the
+ * respond-by if that's later) until the start, on an entry with fines on. In it,
+ * backing out of I'm in is a late change and "Update later" can't be picked.
+ */
+export function inLateWindow(entry: LateWindowEntry, now: Date) {
+  if (!entry.finesEnabled || !entry.respondBy || !entry.start) return false
+  const t = now.getTime()
+  return t >= decideByMs(entry.respondBy, entry.start) && t < new Date(entry.start).getTime()
+}
+
+/** Backing out: from I'm in to Update later or Out — the only change that's fined */
+export const isBackingOut = (from: RsvpStatus | null | undefined, to: RsvpStatus) => from === 'attending' && to !== 'attending'
+
+/** "Update later" can be picked outside the window, or kept by someone already on it */
+export const canPickUpdateLater = (entry: LateWindowEntry, current: RsvpStatus | null | undefined, now: Date) =>
+  current === 'maybe' || !inLateWindow(entry, now)
+
+/**
+ * Warn before this change? Backing out inside the window costs a late-change fine,
+ * unless the player is already fined for this entry (at most one fine per entry).
+ */
+export function warnLateChange(
+  entry: LateWindowEntry,
+  from: RsvpStatus | null | undefined,
+  to: RsvpStatus,
+  now: Date,
+  alreadyFined = false
+) {
+  return !alreadyFined && isBackingOut(from, to) && inLateWindow(entry, now)
+}
+
+/**
+ * The I'm in note ("15 min late", attendance.reason, 046) locks 24h before the start,
+ * fines or not, so it can't announce lateness at the last minute. Mirrors the
+ * attendance_clear_reason trigger. Training lateness is a fine added by hand.
+ */
+export function attendingNoteLocked(start: string | null | undefined, now: Date) {
+  return !!start && now.getTime() >= new Date(start).getTime() - LATE_CHANGE_WINDOW_MS
+}
+
+/** Longest "why I'm out" / I'm in note (attendance.reason, 033 / 046) */
 export const OUT_REASON_MAX = 200
 
 // ── Respond-by ──────────────────────────────────────────────
@@ -214,9 +265,12 @@ export const fineKey = (f: { playerId: string; kind: FineItemKind; itemId: strin
  *    the start to say I'm in or Out. Anyone still on it then is fined — including
  *    anyone who switched to it after the respond-by. If the respond-by is already
  *    inside those 24h, there's no extra time.
- *  - late change: a player changed their own RSVP within 24h of the start (at the
- *    first such change). The coaching committee can't be seen from here, so admins
- *    waive the ones who told them.
+ *  - late change: a player backed out of I'm in themselves (to Out or Update later)
+ *    in the last-minute window — from the decide-by (24h before the start, or the
+ *    respond-by if later) until the start — at their last such change. Back on I'm
+ *    in by the start clears it, so it shows only while they're out. Other changes
+ *    (Out → I'm in, Update later → Out…) never count. The coaching committee can't
+ *    be seen from here, so admins waive the ones who told them.
  * Entries with fines off or no respond-by never fine. Fines added by hand
  * (`manual`) are passed through with their own reason and amount. Deleted fines
  * (`deletions`, 044) are left out; they still count as issued, so a deleted
@@ -308,21 +362,23 @@ export function computeFines({
     }
 
     if (startMs === null) continue
+    // Each player's last own back-out in the window (the one that stuck)
+    const lastDrop = new Map<string, RsvpChange>()
     for (const c of history) {
-      if (fined.has(c.player_id)) continue
-      const t = ms(c.changed_at)
       if (
-        c.previous_status !== null &&
-        c.previous_status !== c.status &&
-        t >= startMs - LATE_CHANGE_WINDOW_MS &&
-        t < startMs &&
-        t <= untilMs &&
+        ms(c.changed_at) <= untilMs &&
+        isBackingOut(c.previous_status, c.status) &&
+        inLateWindow(e, new Date(c.changed_at)) &&
         c.changed_by !== null &&
         c.changed_by === authIdOf(c.player_id)
-      ) {
-        fined.add(c.player_id)
-        add({ playerId: c.player_id, kind: e.kind, itemId: e.id, title: e.title, reason: 'late_change', at: c.changed_at, from: c.previous_status, to: c.status })
-      }
+      ) lastDrop.set(c.player_id, c)
+    }
+    // Back on I'm in before the start (or the cancel) clears it; a change at the start is too late
+    const settledAtMs = Math.min(startMs - 1, untilMs)
+    for (const [playerId, c] of Array.from(lastDrop)) {
+      if (fined.has(playerId) || statusAt(history, playerId, settledAtMs) === 'attending') continue
+      fined.add(playerId)
+      add({ playerId, kind: e.kind, itemId: e.id, title: e.title, reason: 'late_change', at: c.changed_at, from: c.previous_status ?? undefined, to: c.status })
     }
   }
 

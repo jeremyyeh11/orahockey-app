@@ -496,7 +496,19 @@ function NextUpCard({
           <span aria-hidden="true">→</span>
         </Link>
       </div>
-      {rsvp !== undefined && <HomeRsvp sessionId={next.id} kind={next.kind} status={rsvp} reason={reason} onAccent={featured} />}
+      {rsvp !== undefined && (
+        <HomeRsvp
+          sessionId={next.id}
+          kind={next.kind}
+          status={rsvp}
+          reason={reason}
+          onAccent={featured}
+          respondBy={next.respondBy}
+          start={next.when}
+          finesEnabled={next.finesEnabled}
+          now={now.toISOString()}
+        />
+      )}
     </div>
   )
 }

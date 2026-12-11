@@ -22,7 +22,7 @@ function load(file, cache = new Map()) {
   return mod.exports
 }
 
-const { defaultRespondBy, defaultFinesEnabled, computeFines, finesByPlayer, fineMonth, fmtMoney, centsFromDigits, finedAtFromDate, presetFineReason, myRespondBy, FINE_AMOUNT } = load('lib/fines.ts')
+const { defaultRespondBy, defaultFinesEnabled, computeFines, finesByPlayer, fineMonth, fmtMoney, centsFromDigits, finedAtFromDate, presetFineReason, myRespondBy, FINE_AMOUNT, inLateWindow, isBackingOut, canPickUpdateLater, warnLateChange, attendingNoteLocked } = load('lib/fines.ts')
 const sg = (local) => new Date(`${local}+08:00`).toISOString()
 const posted = new Date(sg('2026-10-01T10:00:00'))
 
@@ -86,7 +86,7 @@ test('late replies: after the deadline or never, only once the deadline has pass
   assert.deepEqual(noDeadline, [])
 })
 
-test('late changes: own change within 24h of the start, one per event; waivers keep the row but drop the total', () => {
+test('late changes: own back-out within 24h of the start, one per event; waivers keep the row but drop the total', () => {
   const entry = {
     kind: 'game', id: 'g1', title: 'ORA vs X', start: sg('2026-10-10T15:00:00'), respondBy: sg('2026-10-08T23:59:59'),
     finesEnabled: true, expected: ['a', 'b', 'c', 'd'],
@@ -115,6 +115,144 @@ test('late changes: own change within 24h of the start, one per event; waivers k
 
   const totals = finesByPlayer(fines)
   assert.deepEqual(totals.map((t) => [t.playerId, t.count, t.total]), [['b', 1, FINE_AMOUNT], ['a', 0, 0]], 'waived fines stay listed but cost nothing')
+})
+
+test('late changes: only backing out of I\'m in inside the window, the last drop that stuck; coming back clears it', () => {
+  // Sat 15:00 game: reply by Thu 23:59, so the window opens Fri 15:00
+  const entry = {
+    kind: 'game', id: 'g5', title: 'ORA vs Y', start: sg('2026-10-10T15:00:00'), respondBy: sg('2026-10-08T23:59:59'),
+    finesEnabled: true, expected: [],
+  }
+  const change = (player_id, changed_at, status, previous_status = null, changed_by = `auth-${player_id}`) => ({
+    player_id, session_id: 'g5', session_type: 'game', status, previous_status, changed_at, changed_by,
+  })
+  const onTime = sg('2026-10-07T10:00:00')
+  const changes = [
+    change('inOut', onTime, 'attending'),
+    change('inOut', sg('2026-10-10T08:00:00'), 'not_attending', 'attending'),
+    change('inLater', onTime, 'attending'),
+    change('inLater', sg('2026-10-10T09:00:00'), 'maybe', 'attending'),
+    change('outIn', onTime, 'not_attending'),
+    change('outIn', sg('2026-10-10T09:00:00'), 'attending', 'not_attending'),
+    change('outLaterIn', onTime, 'not_attending'),
+    change('outLaterIn', sg('2026-10-09T20:00:00'), 'maybe', 'not_attending'),
+    change('outLaterIn', sg('2026-10-10T10:00:00'), 'attending', 'maybe'),
+    change('outLaterOut', onTime, 'not_attending'),
+    change('outLaterOut', sg('2026-10-09T20:00:00'), 'maybe', 'not_attending'),
+    change('outLaterOut', sg('2026-10-10T10:00:00'), 'not_attending', 'maybe'),
+    change('comeBack', onTime, 'attending'),
+    change('comeBack', sg('2026-10-10T08:00:00'), 'not_attending', 'attending'),
+    change('comeBack', sg('2026-10-10T12:00:00'), 'attending', 'not_attending'),
+    change('backAtStart', onTime, 'attending'),
+    change('backAtStart', sg('2026-10-10T08:00:00'), 'not_attending', 'attending'),
+    change('backAtStart', sg('2026-10-10T15:00:00'), 'attending', 'not_attending'), // at the start: too late
+    change('outInOut', onTime, 'not_attending'),
+    change('outInOut', sg('2026-10-09T18:00:00'), 'attending', 'not_attending'),
+    change('outInOut', sg('2026-10-10T11:00:00'), 'not_attending', 'attending'),
+    change('inOutInOut', onTime, 'attending'),
+    change('inOutInOut', sg('2026-10-09T18:00:00'), 'not_attending', 'attending'),
+    change('inOutInOut', sg('2026-10-10T09:00:00'), 'attending', 'not_attending'),
+    change('inOutInOut', sg('2026-10-10T11:30:00'), 'maybe', 'attending'),
+    change('early', onTime, 'attending'),
+    change('early', sg('2026-10-09T14:59:00'), 'not_attending', 'attending'), // just before the decide-by
+    change('atStart', onTime, 'attending'),
+    change('atStart', sg('2026-10-10T15:00:00'), 'not_attending', 'attending'),
+    change('byAdmin', onTime, 'attending'),
+    change('byAdmin', sg('2026-10-10T08:00:00'), 'not_attending', 'attending', 'auth-admin'),
+    change('lateThenDrop', sg('2026-10-09T08:00:00'), 'attending'), // replied after the respond-by
+    change('lateThenDrop', sg('2026-10-10T08:00:00'), 'not_attending', 'attending'),
+  ]
+  const expected = [...new Set(changes.map((c) => c.player_id))]
+  const args = { entries: [{ ...entry, expected }], changes, votes: [], waivers: [], authIdOf: (p) => `auth-${p}` }
+
+  const fines = computeFines({ ...args, now: new Date(sg('2026-10-11T00:00:00')) })
+  assert.deepEqual(fines.map((f) => [f.playerId, f.reason, f.from, f.to, f.at]), [
+    ['lateThenDrop', 'late_reply', undefined, undefined, entry.respondBy],
+    ['inOut', 'late_change', 'attending', 'not_attending', sg('2026-10-10T08:00:00')],
+    ['backAtStart', 'late_change', 'attending', 'not_attending', sg('2026-10-10T08:00:00')],
+    ['inLater', 'late_change', 'attending', 'maybe', sg('2026-10-10T09:00:00')],
+    ['outInOut', 'late_change', 'attending', 'not_attending', sg('2026-10-10T11:00:00')],
+    ['inOutInOut', 'late_change', 'attending', 'maybe', sg('2026-10-10T11:30:00')],
+  ], 'Out/Update later → anything, back on I\'m in by the start, before the decide-by, at the start, by an admin: no late change; one fine per entry')
+
+  // Derived: the fine shows while they're out and goes once they're back in
+  const whileOut = computeFines({ ...args, now: new Date(sg('2026-10-10T10:00:00')) })
+  assert.ok(whileOut.some((f) => f.playerId === 'comeBack' && f.reason === 'late_change'), 'comeBack is fined while out')
+  assert.ok(!fines.some((f) => f.playerId === 'comeBack'), 'and not once back in')
+})
+
+test('late changes: the window opens at the respond-by when that\'s later than 24h before the start', () => {
+  const entry = {
+    kind: 'game', id: 'g6', title: 'ORA vs Z', start: sg('2026-10-10T15:00:00'), respondBy: sg('2026-10-09T20:00:00'),
+    finesEnabled: true, expected: ['dropEarly', 'dropLate'],
+  }
+  const change = (player_id, changed_at, status, previous_status = null) => ({
+    player_id, session_id: 'g6', session_type: 'game', status, previous_status, changed_at, changed_by: `auth-${player_id}`,
+  })
+  const changes = [
+    change('dropEarly', sg('2026-10-08T10:00:00'), 'attending'),
+    change('dropEarly', sg('2026-10-09T17:00:00'), 'not_attending', 'attending'), // inside 24h but before the respond-by
+    change('dropLate', sg('2026-10-08T10:00:00'), 'attending'),
+    change('dropLate', sg('2026-10-09T21:00:00'), 'not_attending', 'attending'),
+  ]
+  const fines = computeFines({ entries: [entry], changes, votes: [], waivers: [], authIdOf: (p) => `auth-${p}`, now: new Date(sg('2026-10-11T00:00:00')) })
+  assert.deepEqual(fines.map((f) => [f.playerId, f.reason, f.at]), [['dropLate', 'late_change', sg('2026-10-09T21:00:00')]])
+})
+
+test('late changes on a cancelled entry: a drop before the cancel is kept, one after it is never issued', () => {
+  const entry = {
+    kind: 'game', id: 'g7', title: 'ORA vs W', start: sg('2026-10-10T15:00:00'), respondBy: sg('2026-10-08T23:59:59'),
+    finesEnabled: true, expected: ['drop'],
+  }
+  const changes = [
+    { player_id: 'drop', session_id: 'g7', session_type: 'game', status: 'attending', previous_status: null, changed_at: sg('2026-10-07T10:00:00'), changed_by: 'auth-drop' },
+    { player_id: 'drop', session_id: 'g7', session_type: 'game', status: 'not_attending', previous_status: 'attending', changed_at: sg('2026-10-10T08:00:00'), changed_by: 'auth-drop' },
+  ]
+  const reasons = (cancelledAt) =>
+    computeFines({ entries: [{ ...entry, cancelledAt }], changes, votes: [], waivers: [], authIdOf: (p) => `auth-${p}`, now: new Date(sg('2026-10-11T00:00:00')) })
+      .map((f) => [f.playerId, f.reason])
+  assert.deepEqual(reasons(sg('2026-10-10T09:00:00')), [['drop', 'late_change']], 'dropped before the cancel')
+  assert.deepEqual(reasons(sg('2026-10-10T07:00:00')), [], 'dropped after the cancel')
+})
+
+test('last-minute window helpers: inLateWindow, isBackingOut, canPickUpdateLater, warnLateChange', () => {
+  const entry = { respondBy: sg('2026-10-08T23:59:59'), start: sg('2026-10-10T15:00:00'), finesEnabled: true }
+  const at = (local) => new Date(sg(local))
+  assert.equal(inLateWindow(entry, at('2026-10-09T14:59:00')), false, 'before the decide-by')
+  assert.equal(inLateWindow(entry, at('2026-10-09T15:00:00')), true, 'from the decide-by')
+  assert.equal(inLateWindow(entry, at('2026-10-10T14:59:00')), true, 'until the start')
+  assert.equal(inLateWindow(entry, at('2026-10-10T15:00:00')), false, 'not at or after the start')
+  assert.equal(inLateWindow({ ...entry, finesEnabled: false }, at('2026-10-10T10:00:00')), false, 'fines off')
+  assert.equal(inLateWindow({ ...entry, respondBy: null }, at('2026-10-10T10:00:00')), false, 'no respond-by')
+  assert.equal(inLateWindow({ ...entry, start: null }, at('2026-10-10T10:00:00')), false, 'no start')
+  const lateRespondBy = { ...entry, respondBy: sg('2026-10-09T20:00:00') }
+  assert.equal(inLateWindow(lateRespondBy, at('2026-10-09T17:00:00')), false, 'a later respond-by opens it')
+  assert.equal(inLateWindow(lateRespondBy, at('2026-10-09T20:00:00')), true)
+
+  assert.equal(isBackingOut('attending', 'not_attending'), true)
+  assert.equal(isBackingOut('attending', 'maybe'), true)
+  assert.equal(isBackingOut('attending', 'attending'), false)
+  assert.equal(isBackingOut('not_attending', 'attending'), false)
+  assert.equal(isBackingOut('maybe', 'attending'), false)
+  assert.equal(isBackingOut('not_attending', 'maybe'), false)
+  assert.equal(isBackingOut('maybe', 'not_attending'), false)
+  assert.equal(isBackingOut(null, 'not_attending'), false)
+
+  const inside = at('2026-10-10T10:00:00')
+  const outside = at('2026-10-09T10:00:00')
+  assert.equal(canPickUpdateLater(entry, 'attending', outside), true, 'outside the window')
+  assert.equal(canPickUpdateLater(entry, 'attending', inside), false, 'inside: not from I\'m in')
+  assert.equal(canPickUpdateLater(entry, 'not_attending', inside), false, 'nor from Out')
+  assert.equal(canPickUpdateLater(entry, null, inside), false, 'nor as a first reply')
+  assert.equal(canPickUpdateLater(entry, 'maybe', inside), true, 'kept by someone already on it')
+  assert.equal(canPickUpdateLater({ ...entry, finesEnabled: false }, 'attending', inside), true, 'fines off: no window')
+
+  assert.equal(warnLateChange(entry, 'attending', 'not_attending', inside), true)
+  assert.equal(warnLateChange(entry, 'attending', 'maybe', inside), true)
+  assert.equal(warnLateChange(entry, 'not_attending', 'attending', inside), false, 'coming back is never warned')
+  assert.equal(warnLateChange(entry, 'maybe', 'not_attending', inside), false)
+  assert.equal(warnLateChange(entry, 'attending', 'not_attending', outside), false, 'outside the window')
+  assert.equal(warnLateChange(entry, 'attending', 'not_attending', inside, true), false, 'already fined for this entry')
 })
 
 test('Update later: settle on I\'m in or Out by 24h before the start, or be fined — one fine per event at most', () => {
@@ -353,4 +491,12 @@ test('the Update later countdown uses the per-player deadline everywhere it show
   assert.match(src('components/EventDetailModal.tsx'), /RespondBy respondBy=\{eventMyRespondBy\(currentItem, localMyStatus\)\}/)
   assert.match(src('components/HomeView.tsx'), /respondBy=\{myRespondBy\(next\.respondBy, next\.when, rsvp\)\}/)
   assert.match(src('components/FineRules.tsx'), /or by the initial deadline, if that’s later/)
+})
+
+test('attendingNoteLocked: the I’m in note locks from 24h before the start', () => {
+  const start = sg('2026-10-10T20:00:00')
+  assert.equal(attendingNoteLocked(start, new Date(sg('2026-10-09T19:59:00'))), false, 'a minute before the lock')
+  assert.equal(attendingNoteLocked(start, new Date(sg('2026-10-09T20:00:00'))), true, 'exactly 24h before')
+  assert.equal(attendingNoteLocked(start, new Date(sg('2026-10-10T21:00:00'))), true, 'after the start')
+  assert.equal(attendingNoteLocked(null, new Date(sg('2026-10-10T19:00:00'))), false, 'no start, no lock')
 })

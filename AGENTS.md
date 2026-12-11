@@ -112,8 +112,14 @@ trainings and team events (app account or not — admins add sheet replies, befo
 polls only expect players with an account. Waiving and paying are Finemaster-title/superadmin only
 (`can_manage_fines()`, 035; actions in `app/dashboard/fines/actions.ts` start with `requireFineManager()`). At most one fine per player per entry. RSVP
 `maybe` is shown as "Update later" (`RSVP_LABEL`): anyone still on it 24h before the start (or at the
-respond-by, if later) gets a late reply (`undecided`). Their countdown shows that later time (`myRespondBy()` in `lib/fines.ts`), so picking Update later on time visibly buys time. `attendance.reason` (033) is an optional,
-squad-visible "why I'm out", cleared by trigger when the answer isn't Out.
+respond-by, if later) gets a late reply (`undecided`). Their countdown shows that later time (`myRespondBy()` in `lib/fines.ts`), so picking Update later on time visibly buys time. Late change (`computeFines`): only backing out of I'm in (to Out or Update later) inside the last-minute window
+(`inLateWindow`: decide-by → start, fines on) is fined, at the last such change; back on I'm in before the start clears it.
+In that window Update later is greyed out (kept by anyone already on it; `canPickUpdateLater`, also enforced in
+`setAttendance`), and a back-out first asks Keep I'm in / Change anyway (`useLateChangeConfirm`, `components/LateChangeConfirm.tsx`). `attendance.reason` (033/046) is an optional,
+squad-visible note on your answer: "why I'm out" on Out, or e.g. "15 min late" on I'm in (`components/AttendanceNote.tsx`,
+`setAttendanceNote`; shown in the event's attendance list). Changing the answer clears it (trigger), Update later never has one.
+The I'm in note locks 24h before the start (`attendingNoteLocked`; the 046 trigger rejects a new/changed one for app writes,
+admins included, clearing allowed) so it can't announce lateness last minute; the Out reason never locks. No fines come from it.
 
 Players: `cap_number` is the permanent debut order (#1 is the honorary cap for everyone before 2016,
 #2 the first recorded debutant; 028–032) with `debut_game_id` (031). Players without an email yet are

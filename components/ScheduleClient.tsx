@@ -19,13 +19,14 @@ import {
 import { setAttendance } from '@/app/dashboard/schedule/actions'
 import { fromDatetimeLocal } from '@/lib/format'
 import { EventDetailModal, type Game, type Training, type TeamEvent, type AttendanceRow, type PlayerLite } from '@/components/EventDetailModal'
-import { EventRow, eventFinesEnabled, eventId, eventMyRespondBy, eventStatus, type EventItem, type MyStatus } from '@/components/EventRow'
+import { EventRow, eventFinesEnabled, eventId, eventLateWindow, eventMyRespondBy, eventStatus, type EventItem, type MyStatus } from '@/components/EventRow'
 import type { EventStatus } from '@/lib/event-status'
 import { eventKey, useEventSelection } from '@/lib/useEventSelection'
 import { RespondBy, rowCountdownClass } from '@/components/RespondBy'
 import { RsvpButtons } from '@/components/RsvpButtons'
-import { OutReason } from '@/components/OutReason'
-import type { FineReason } from '@/lib/fines'
+import { AttendanceNote } from '@/components/AttendanceNote'
+import { useLateChangeConfirm } from '@/components/LateChangeConfirm'
+import { canPickUpdateLater, type FineReason } from '@/lib/fines'
 import type { PotmPlacing } from '@/components/MatchResultModal'
 import type { GoalRow, CardRow } from '@/app/dashboard/schedule/resultActions'
 import type { Season } from '@/lib/season'
@@ -89,6 +90,7 @@ export default function ScheduleClient({
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
   const [respondingId, setRespondingId] = useState<string | null>(null)
+  const { checkLateChange, lateChangeConfirm } = useLateChangeConfirm(now)
 
   const items: EventItem[] = [
     ...(filter === 'all' || filter === 'games' ? games.map((g) => ({ kind: 'game' as const, date: g.game_date, game: g })) : []),
@@ -124,15 +126,28 @@ export default function ScheduleClient({
     l: played.filter((g) => g.result === 'loss' || g.result === 'ot_loss').length,
   }
 
-  /** Why I'm out of an event, if I said */
+  /** My note on my answer (why I'm out, or e.g. "15 min late" on I'm in), if I left one */
   const myReason = (id: string) => attendanceBySession[id]?.find((a) => a.player_id === myPlayerId)?.reason ?? null
 
+  /** Already fined for this entry (at most one fine per entry, so no late-change warning) */
+  const alreadyFined = (item: EventItem) => !!fined[eventKey(item)]?.[myPlayerId]?.length
+
+  /** My RSVP from a row. Backing out of I'm in inside the last-minute window asks first. */
   function respond(item: EventItem, status: MyStatus) {
+    checkLateChange(
+      { kind: item.kind, entry: eventLateWindow(item), from: myStatus[eventId(item)], to: status, alreadyFined: alreadyFined(item) },
+      () => saveResponse(item, status)
+    )
+  }
+
+  function saveResponse(item: EventItem, status: MyStatus) {
     const id = eventId(item)
     setRespondingId(id)
     startTransition(async () => {
       try {
         await unwrap(setAttendance(id, item.kind, status))
+      } catch (err) {
+        console.error(err)
       } finally {
         setRespondingId(null)
       }
@@ -375,13 +390,22 @@ export default function ScheduleClient({
                         <RespondBy respondBy={eventMyRespondBy(item, mine)} finesEnabled={eventFinesEnabled(item)} now={now} countdownOnly={!!mine && mine !== 'maybe'} className={`${countdown} ml-14 mt-2`} />
                       )}
                       {open && (
-                        <RsvpButtons value={mine} onPick={(status) => respond(item, status)} disabled={isPending && respondingId === id} className="ml-14 mt-2" />
+                        <RsvpButtons
+                          value={mine}
+                          onPick={(status) => respond(item, status)}
+                          disabled={isPending && respondingId === id}
+                          updateLaterDisabled={!canPickUpdateLater(eventLateWindow(item), mine, new Date(now))}
+                          className="ml-14 mt-2"
+                        />
                       )}
-                      {open && mine === 'not_attending' && (
-                        <OutReason
-                          key={`${id}-${myReason(id) ?? ''}`}
+                      {open && (mine === 'attending' || mine === 'not_attending') && (
+                        <AttendanceNote
+                          key={`${id}-${mine}-${myReason(id) ?? ''}`}
                           sessionId={id}
                           kind={item.kind}
+                          status={mine}
+                          start={item.date}
+                          now={now}
                           initial={myReason(id)}
                           disabled={isPending && respondingId === id}
                           className="ml-14 mt-2"
@@ -434,6 +458,9 @@ export default function ScheduleClient({
 
       {/* Touch layouts: event details as a modal */}
       {!isDesktop && detail}
+
+      {/* Backing out of I'm in at the last minute (rows) */}
+      {lateChangeConfirm}
 
       {/* Add Game Modal */}
       {addModal === 'game' && (

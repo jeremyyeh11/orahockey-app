@@ -1,6 +1,9 @@
 import type { MyStatus } from '@/components/EventRow'
 import { RSVP_LABEL } from '@/lib/fines'
 
+/** Why Update later is greyed out inside the last-minute window */
+export const UPDATE_LATER_CLOSED = "Too close to the start — pick I'm in or Out"
+
 const CHOICES = (['attending', 'maybe', 'not_attending'] as const).map((s) => [s, RSVP_LABEL[s]] as const)
 
 // On the green featured card: white for "I'm in" so it still stands out on green
@@ -24,35 +27,47 @@ const PLAIN: Record<MyStatus | 'idle', string> = {
  * filled) — Home's Next up cards and the schedule's upcoming rows. Capped at
  * max-w-sm on desktop so it never spreads across a wide row. Stateless: the
  * caller owns the status and saving. `onAccent` styles it for the green card.
+ * `updateLaterDisabled` greys out Update later inside the last-minute window
+ * (!canPickUpdateLater in lib/fines.ts).
  */
 export function RsvpButtons({
   value,
   onPick,
   disabled = false,
+  updateLaterDisabled = false,
   onAccent = false,
   className = '',
 }: {
   value: MyStatus | null | undefined
   onPick: (status: MyStatus) => void
   disabled?: boolean
+  /** Inside the last-minute window: Update later can't be picked */
+  updateLaterDisabled?: boolean
   onAccent?: boolean
   className?: string
 }) {
   const styles = onAccent ? ACCENT : PLAIN
   return (
     <div className={`liga-rsvp flex gap-2 lg:max-w-sm ${className}`}>
-      {CHOICES.map(([choice, label]) => (
-        <button
-          key={choice}
-          type="button"
-          onClick={() => onPick(choice)}
-          disabled={disabled}
-          aria-pressed={value === choice}
-          className={`liga-button flex-1 rounded-lg py-2 text-xs font-semibold transition disabled:opacity-60 ${styles[value === choice ? choice : 'idle']}`}
-        >
-          {label}
-        </button>
-      ))}
+      {CHOICES.map(([choice, label]) => {
+        const closed = choice === 'maybe' && updateLaterDisabled
+        return (
+          <button
+            key={choice}
+            type="button"
+            onClick={() => onPick(choice)}
+            disabled={disabled || closed}
+            aria-pressed={value === choice}
+            title={closed ? UPDATE_LATER_CLOSED : undefined}
+            aria-label={closed ? `${label}: ${UPDATE_LATER_CLOSED}` : undefined}
+            className={`liga-button flex-1 rounded-lg py-2 text-xs font-semibold transition ${
+              closed ? 'liga-rsvp-closed cursor-not-allowed opacity-40' : 'disabled:opacity-60'
+            } ${styles[value === choice ? choice : 'idle']}`}
+          >
+            {label}
+          </button>
+        )
+      })}
     </div>
   )
 }

@@ -177,7 +177,11 @@ export const updateEvent = action(async (id: string, data: EventInput) => {
 
 const STATUS_TABLE = { game: 'games', training: 'training_sessions', event: 'team_events' } as const
 
-/** Save another player's reply in one write, retaining the database's response history. */
+/**
+ * Save another player's reply in one write, retaining the database's response history.
+ * The note goes with I'm in or Out; the database rejects a new or changed I'm in
+ * note from 24h before the start (046), admins included.
+ */
 export const setPlayerAttendance = action(async (
   sessionId: string,
   sessionType: EventKind,
@@ -189,8 +193,8 @@ export const setPlayerAttendance = action(async (
   await requireAdmin(supabase)
   if (!Object.hasOwn(STATUS_TABLE, sessionType)) throw new Error('Choose a valid event type.')
   if (!['attending', 'maybe', 'not_attending'].includes(status)) throw new Error('Choose a valid attendance response.')
-  const text = status === 'not_attending' ? reason.trim() : ''
-  if (text.length > OUT_REASON_MAX) throw new Error(`Keep the reason under ${OUT_REASON_MAX} characters`)
+  const text = status === 'maybe' ? '' : reason.trim()
+  if (text.length > OUT_REASON_MAX) throw new Error(`Keep the note under ${OUT_REASON_MAX} characters`)
 
   const { data: session, error: sessionError } = await supabase
     .from(STATUS_TABLE[sessionType]).select('season_id, status').eq('id', sessionId).single()
@@ -215,7 +219,10 @@ export const setPlayerAttendance = action(async (
     reason: text || null,
   }, { onConflict: 'player_id,session_id,session_type' })
     .select('player_id, session_id, status, reason, responded_at, player:players(full_name, preferred_name)').single()
-  if (error) throw new Error(error.message)
+  if (error) {
+    if (/I'm in note locks/.test(error.message)) throw new Error("I'm in notes lock 24h before the start — save the answer without a new note.")
+    throw new Error(error.message)
+  }
 
   revalidateTabs('schedule', 'home', 'team', 'profile', 'fines')
   return data

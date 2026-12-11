@@ -139,7 +139,7 @@ export default function FinesClient({
         <div className="min-w-0">
           <h1 className="liga-page-title text-white">Fines</h1>
           <p className="liga-meta mt-1 text-slate-400">
-            ${FINE_AMOUNT} for a late or missing reply, or changing your RSVP within 24h before a training, match or event without telling the
+            ${FINE_AMOUNT} for a late or missing reply, or backing out of I’m in within 24h before a training, match or event without telling the
             coaching committee.
           </p>
           <FineRules />
