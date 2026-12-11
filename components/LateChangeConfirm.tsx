@@ -46,7 +46,7 @@ export function LateChangeConfirm({
         <h2 className="text-lg font-bold text-white">Back out this late?</h2>
         <p className="mt-1 text-sm text-slate-300">
           This close to the {FINE_KIND_NOUN[kind]}, changing from {RSVP_LABEL.attending} to {RSVP_LABEL[next]} is a{' '}
-          {fmtMoney(FINE_AMOUNT)} late-change fine. Let the coaching committee know too.
+          {fmtMoney(FINE_AMOUNT)} late-change fine. If you have no choice, let the coaching committee know.
         </p>
         <p className="mt-2 text-xs text-slate-500">
           Back on {RSVP_LABEL.attending} before it starts and the fine is cleared.
