@@ -45,6 +45,11 @@ export const RELEASES: Release[] = [
         body: 'In the last 24h before the start, Update later is greyed out. Pick I’m in or Out.',
         image: '/whats-new/2026-12-late-changes/update-later-off.png',
       },
+      {
+        title: 'Add a note when you’re in',
+        body: 'Running late or leaving early? Add a short note under I’m in for the squad to see. Notes lock 24h before the start.',
+        image: '/whats-new/2026-12-late-changes/in-note.png',
+      },
     ],
   },
   {

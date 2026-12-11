@@ -36,7 +36,8 @@ async function toMonthWithUnpaidFines(page) {
 
 /**
  * Debug mode's preview date (superadmin only): pages render as of noon that day.
- * Set PREVIEW_DATE to a day inside the last 24h before a fines-on entry you're In for.
+ * Set PREVIEW_DATE to a day inside the last 24h before a fines-on entry you're In for,
+ * and NOTE_PREVIEW_DATE to a day more than 24h before it (the note box still open).
  */
 /** Close whatever opened on its own (the tour, or What's new for this very release) */
 async function dismissPopups(page) {
@@ -46,8 +47,7 @@ async function dismissPopups(page) {
   }
 }
 
-async function previewDate(page) {
-  const day = process.env.PREVIEW_DATE
+async function previewDate(page, day = process.env.PREVIEW_DATE) {
   if (!day) throw new Error('Set PREVIEW_DATE=YYYY-MM-DD (the day before a fines-on entry you are In for)')
   await page.context().addCookies([{ name: 'ora-preview-date', value: day, url: BASE_URL }])
   await page.reload()
@@ -72,7 +72,7 @@ const SHOTS = {
       name: 'update-later-off',
       path: '/admin/dashboard',
       prepare: previewDate,
-      clip: ['.liga-home-rsvp'],
+      clip: ['.liga-home-rsvp', '.liga-attendance-note'],
       margin: 14,
     },
     {
@@ -84,6 +84,13 @@ const SHOTS = {
         await page.waitForTimeout(300)
       },
       clip: ['.liga-modal-panel'],
+    },
+    {
+      name: 'in-note',
+      path: '/admin/dashboard',
+      prepare: (page) => previewDate(page, process.env.NOTE_PREVIEW_DATE),
+      clip: ['.liga-home-rsvp', '.liga-attendance-note'],
+      margin: 14,
     },
   ],
   // Sign in as an admin with the tour complete and this release already seen.
