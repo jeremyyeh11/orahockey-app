@@ -316,20 +316,25 @@ test('server components never call functions exported from client modules', () =
   assert.deepEqual(offenders, [])
 })
 
-test('RSVP: "Update later" (stored as maybe), and an optional reason box under the buttons while Out', () => {
+test('RSVP: "Update later" (stored as maybe), and an optional note box under the buttons while I\'m in or Out', () => {
   assert.match(read('lib/fines.ts'), /maybe: 'Update later'/)
   for (const file of ['components/RsvpButtons.tsx', 'components/EventDetailModal.tsx', 'components/FinesClient.tsx', 'components/EventRow.tsx']) {
     assert.doesNotMatch(read(file), /'Maybe'/, `${file} says Update later, not Maybe`)
   }
-  // The reason box sits after the buttons, only while the answer is Out
-  assert.match(read('components/HomeRsvp.tsx'), /<RsvpButtons\s[\s\S]*\{mine === 'not_attending' && \(\s*<OutReason /)
-  assert.match(read('components/ScheduleClient.tsx'), /<RsvpButtons\s[\s\S]*\{open && mine === 'not_attending' && \(\s*<OutReason/)
-  assert.match(read('components/EventDetailModal.tsx'), /RSVP_LABEL\[status\][\s\S]*\{localMyStatus === 'not_attending' && \(\s*<OutReason/)
-  // Everyone sees it in the attendance list; the database keeps it only while Out
-  assert.match(read('components/EventDetailModal.tsx'), /\{reason && <span className=\{`liga-out-reason-text/)
-  const migration = read('supabase/migrations/033_attendance_reason.sql')
-  assert.match(migration, /if new\.status <> 'not_attending' then\s+new\.reason := null;/)
-  assert.match(read('app/dashboard/schedule/actions.ts'), /export const setOutReason = action[\s\S]*?\.eq\('status', 'not_attending'\)/)
+  // The note box sits after the buttons, only while the answer is I'm in or Out, keyed by the answer
+  assert.match(read('components/HomeRsvp.tsx'), /<RsvpButtons\s[\s\S]*\{\(mine === 'attending' \|\| mine === 'not_attending'\) && \(\s*<AttendanceNote\s+key=\{`\$\{mine\}-/)
+  assert.match(read('components/ScheduleClient.tsx'), /<RsvpButtons\s[\s\S]*\{open && \(mine === 'attending' \|\| mine === 'not_attending'\) && \(\s*<AttendanceNote\s+key=\{`\$\{id\}-\$\{mine\}-/)
+  assert.match(read('components/EventDetailModal.tsx'), /RSVP_LABEL\[status\][\s\S]*\{\(localMyStatus === 'attending' \|\| localMyStatus === 'not_attending'\) && \(\s*<AttendanceNote\s+key=\{`\$\{localMyStatus\}-/)
+  assert.doesNotMatch(read('components/AttendanceNote.tsx'), /new Date\(\)/, 'the lock uses the page\'s now')
+  // Everyone sees it in the attendance list, on Attending and Not attending
+  const detail = read('components/EventDetailModal.tsx')
+  assert.match(detail, /\{reason && <span className=\{`liga-out-reason-text/)
+  assert.match(detail, /\{ label: 'Attending', players: groups\.attending\.map\(\(p\) => \(\{ [^}]*reason: p\.reason \}\)\) \}/)
+  assert.match(detail, /\{ label: 'Not attending', players: groups\.not_attending\.map\(\(p\) => \(\{ [^}]*reason: p\.reason \}\)\) \}/)
+  // The database keeps it only while I'm in or Out, and changing the answer clears it
+  const migration = read('supabase/migrations/046_attending_note.sql')
+  assert.match(migration, /if new\.status not in \('attending', 'not_attending'\) then\s+new\.reason := null;/)
+  assert.match(read('app/dashboard/schedule/actions.ts'), /export const setAttendanceNote = action[\s\S]*?\.eq\('status', status\)/)
 })
 
 test('anyone can copy who still needs to reply (event) or vote (open poll) to chase them', () => {

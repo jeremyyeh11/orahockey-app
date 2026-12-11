@@ -24,7 +24,7 @@ import type { EventStatus } from '@/lib/event-status'
 import { eventKey, useEventSelection } from '@/lib/useEventSelection'
 import { RespondBy, rowCountdownClass } from '@/components/RespondBy'
 import { RsvpButtons } from '@/components/RsvpButtons'
-import { OutReason } from '@/components/OutReason'
+import { AttendanceNote } from '@/components/AttendanceNote'
 import { useLateChangeConfirm } from '@/components/LateChangeConfirm'
 import { canPickUpdateLater, type FineReason } from '@/lib/fines'
 import type { PotmPlacing } from '@/components/MatchResultModal'
@@ -126,7 +126,7 @@ export default function ScheduleClient({
     l: played.filter((g) => g.result === 'loss' || g.result === 'ot_loss').length,
   }
 
-  /** Why I'm out of an event, if I said */
+  /** My note on my answer (why I'm out, or e.g. "15 min late" on I'm in), if I left one */
   const myReason = (id: string) => attendanceBySession[id]?.find((a) => a.player_id === myPlayerId)?.reason ?? null
 
   /** Already fined for this entry (at most one fine per entry, so no late-change warning) */
@@ -398,11 +398,14 @@ export default function ScheduleClient({
                           className="ml-14 mt-2"
                         />
                       )}
-                      {open && mine === 'not_attending' && (
-                        <OutReason
-                          key={`${id}-${myReason(id) ?? ''}`}
+                      {open && (mine === 'attending' || mine === 'not_attending') && (
+                        <AttendanceNote
+                          key={`${id}-${mine}-${myReason(id) ?? ''}`}
                           sessionId={id}
                           kind={item.kind}
+                          status={mine}
+                          start={item.date}
+                          now={now}
                           initial={myReason(id)}
                           disabled={isPending && respondingId === id}
                           className="ml-14 mt-2"

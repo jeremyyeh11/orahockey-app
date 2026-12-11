@@ -76,16 +76,24 @@ test('admin attendance saves status and trimmed reason together, permits existin
   for (const route of ['/admin/dashboard', '/dashboard', '/admin/schedule', '/dashboard/schedule', '/admin/team', '/dashboard/team', '/admin/fines', '/dashboard/fines']) assert.ok(refreshed.includes(route), route)
 })
 
-test('attendance reasons clear for In and Update later, reject oversized Out reasons, and surface database season locks', async () => {
-  for (const status of ['attending', 'maybe']) {
-    const { save, writes } = attendanceAction()
-    await save('session-1', 'training', 'player-1', status, 'Old reason')
-    assert.equal(writes[0].value.reason, null)
-  }
+test('admin attendance keeps a note on In and Out, clears it on Update later, rejects oversized notes, and surfaces database errors', async () => {
+  const kept = attendanceAction()
+  await kept.save('session-1', 'training', 'player-1', 'attending', '  15 min late ')
+  assert.equal(kept.writes[0].value.reason, '15 min late')
+  const maybe = attendanceAction()
+  await maybe.save('session-1', 'training', 'player-1', 'maybe', 'Old reason')
+  assert.equal(maybe.writes[0].value.reason, null)
   const oversized = attendanceAction()
   assert.match((await oversized.save('session-1', 'training', 'player-1', 'not_attending', 'x'.repeat(201))).actionError, /200 characters/)
   assert.equal(oversized.writes.length, 0)
   const locked = attendanceAction({ writeError: { message: 'Season 2025 is archived — past seasons are read-only.' } })
   assert.match((await locked.save('session-1', 'game', 'player-1', 'attending', '')).actionError, /archived/)
   assert.equal(locked.refreshed.length, 0)
+  // Within 24h the database rejects a new I'm in note, admins included: a clear message
+  const noteLocked = attendanceAction({ writeError: { message: "The I'm in note locks 24h before the start" } })
+  assert.match((await noteLocked.save('session-1', 'game', 'player-1', 'attending', 'Late')).actionError, /I'm in notes lock 24h before the start/)
+  // The form offers the note on I'm in and Out, and a new answer starts it empty
+  const editor = fs.readFileSync(path.join(root, 'components/AttendanceEditor.tsx'), 'utf8')
+  assert.match(editor, /\{\(status === 'attending' \|\| status === 'not_attending'\) && \(/)
+  assert.match(editor, /setReason\(current && current\.status === value \? current\.reason \?\? '' : ''\)/)
 })

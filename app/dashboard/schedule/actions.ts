@@ -2,7 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { action, requirePlayerId, revalidateTabs } from '@/lib/action-helpers'
-import { OUT_REASON_MAX, canPickUpdateLater, type RsvpStatus } from '@/lib/fines'
+import { OUT_REASON_MAX, attendingNoteLocked, canPickUpdateLater, type RsvpStatus } from '@/lib/fines'
 
 /** Each kind's table and start-time column */
 const ENTRY_TABLE = {
@@ -68,25 +68,54 @@ export const setAttendance = action(async (
   revalidateTabs('schedule', 'home', 'team')
 })
 
-/** Why I'm out (optional, everyone sees it). Only saved while my answer is Out; blank clears it. */
-export const setOutReason = action(async (
+/**
+ * My note on my current answer (optional, everyone sees it): why I'm out, or on
+ * I'm in something like "15 min late". Saved only while my answer is I'm in or Out
+ * (Update later has none); blank clears it. A new or changed I'm in note can't be
+ * saved from 24h before the start (attendingNoteLocked; the database checks too,
+ * 046), so it can't announce lateness at the last minute. Clearing is always fine,
+ * and the Out reason never locks. Real time, not the preview date.
+ */
+export const setAttendanceNote = action(async (
   sessionId: string,
   sessionType: 'game' | 'training' | 'event',
-  reason: string
+  note: string
 ) => {
   const supabase = createClient()
-  const text = reason.trim()
-  if (text.length > OUT_REASON_MAX) throw new Error(`Keep the reason under ${OUT_REASON_MAX} characters`)
+  const text = note.trim()
+  if (text.length > OUT_REASON_MAX) throw new Error(`Keep the note under ${OUT_REASON_MAX} characters`)
+  const playerId = await requirePlayerId(supabase)
+
+  const { data: current, error: currentError } = await supabase
+    .from('attendance')
+    .select('status, reason')
+    .eq('player_id', playerId)
+    .eq('session_id', sessionId)
+    .eq('session_type', sessionType)
+    .maybeSingle()
+  if (currentError) throw new Error(currentError.message)
+  const status = current?.status as RsvpStatus | undefined
+  if (status !== 'attending' && status !== 'not_attending') return
+
+  if (status === 'attending' && text && text !== (current?.reason ?? '')) {
+    const { table, start } = ENTRY_TABLE[sessionType]
+    const { data: entry, error: entryError } = await supabase.from(table).select(start).eq('id', sessionId).maybeSingle()
+    if (entryError) throw new Error(entryError.message)
+    const startsAt = (entry as Record<string, string | null> | null)?.[start] ?? null
+    if (attendingNoteLocked(startsAt, new Date())) {
+      throw new Error('Notes lock 24h before the start — tell the coaching committee instead.')
+    }
+  }
 
   const { error } = await supabase
     .from('attendance')
     .update({ reason: text || null })
-    .eq('player_id', await requirePlayerId(supabase))
+    .eq('player_id', playerId)
     .eq('session_id', sessionId)
     .eq('session_type', sessionType)
-    .eq('status', 'not_attending')
+    .eq('status', status)
 
   if (error) throw new Error(error.message)
 
-  revalidateTabs('schedule')
+  revalidateTabs('schedule', 'home')
 })

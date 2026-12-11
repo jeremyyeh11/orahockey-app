@@ -22,7 +22,7 @@ function load(file, cache = new Map()) {
   return mod.exports
 }
 
-const { defaultRespondBy, defaultFinesEnabled, computeFines, finesByPlayer, fineMonth, fmtMoney, centsFromDigits, finedAtFromDate, presetFineReason, myRespondBy, FINE_AMOUNT, inLateWindow, isBackingOut, canPickUpdateLater, warnLateChange } = load('lib/fines.ts')
+const { defaultRespondBy, defaultFinesEnabled, computeFines, finesByPlayer, fineMonth, fmtMoney, centsFromDigits, finedAtFromDate, presetFineReason, myRespondBy, FINE_AMOUNT, inLateWindow, isBackingOut, canPickUpdateLater, warnLateChange, attendingNoteLocked } = load('lib/fines.ts')
 const sg = (local) => new Date(`${local}+08:00`).toISOString()
 const posted = new Date(sg('2026-10-01T10:00:00'))
 
@@ -491,4 +491,12 @@ test('the Update later countdown uses the per-player deadline everywhere it show
   assert.match(src('components/EventDetailModal.tsx'), /RespondBy respondBy=\{eventMyRespondBy\(currentItem, localMyStatus\)\}/)
   assert.match(src('components/HomeView.tsx'), /respondBy=\{myRespondBy\(next\.respondBy, next\.when, rsvp\)\}/)
   assert.match(src('components/FineRules.tsx'), /or by the initial deadline, if that’s later/)
+})
+
+test('attendingNoteLocked: the I’m in note locks from 24h before the start', () => {
+  const start = sg('2026-10-10T20:00:00')
+  assert.equal(attendingNoteLocked(start, new Date(sg('2026-10-09T19:59:00'))), false, 'a minute before the lock')
+  assert.equal(attendingNoteLocked(start, new Date(sg('2026-10-09T20:00:00'))), true, 'exactly 24h before')
+  assert.equal(attendingNoteLocked(start, new Date(sg('2026-10-10T21:00:00'))), true, 'after the start')
+  assert.equal(attendingNoteLocked(null, new Date(sg('2026-10-10T19:00:00'))), false, 'no start, no lock')
 })

@@ -8,7 +8,12 @@ import type { EventKind } from '@/lib/event-status'
 import type { AttendanceRow, PlayerLite } from './EventDetailModal'
 import { FormButtons, FormError, inputCls, labelCls } from './form'
 
-/** Inline admin form beneath the response-chasing button. */
+/**
+ * Inline admin form beneath the response-chasing button. A note goes with I'm in
+ * or Out (as players leave one); a different answer starts it empty, as the
+ * database clears it. The database rejects a new I'm in note from 24h before the
+ * start for admins too (046) — that error shows here.
+ */
 export function AttendanceEditor({ sessionId, kind, roster, attendance, onSaved }: {
   sessionId: string
   kind: EventKind
@@ -36,6 +41,13 @@ export function AttendanceEditor({ sessionId, kind, roster, attendance, onSaved 
     setStatus(current?.status ?? '')
     setReason(current?.reason ?? '')
     setError(null)
+  }
+
+  /** The saved note belongs to the saved answer: another answer starts empty */
+  function pickStatus(value: AttendanceRow['status'] | '') {
+    setStatus(value)
+    const current = attendance.find((a) => a.player_id === playerId)
+    setReason(current && current.status === value ? current.reason ?? '' : '')
   }
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -75,14 +87,14 @@ export function AttendanceEditor({ sessionId, kind, roster, attendance, onSaved 
           </div>
           <div>
             <label htmlFor={`${id}-status`} className={labelCls}>Attendance</label>
-            <select id={`${id}-status`} value={status} onChange={(e) => setStatus(e.target.value as AttendanceRow['status'] | '')} required disabled={pending || !playerId} className={inputCls}>
+            <select id={`${id}-status`} value={status} onChange={(e) => pickStatus(e.target.value as AttendanceRow['status'] | '')} required disabled={pending || !playerId} className={inputCls}>
               <option value="">Select response</option>
               {(['attending', 'maybe', 'not_attending'] as const).map((value) => <option key={value} value={value}>{RSVP_LABEL[value]}</option>)}
             </select>
           </div>
-          {status === 'not_attending' && (
+          {(status === 'attending' || status === 'not_attending') && (
             <div>
-              <label htmlFor={`${id}-reason`} className={labelCls}>Reason (optional)</label>
+              <label htmlFor={`${id}-reason`} className={labelCls}>{status === 'attending' ? 'Note (optional)' : 'Reason (optional)'}</label>
               <input id={`${id}-reason`} value={reason} onChange={(e) => setReason(e.target.value)} disabled={pending} maxLength={OUT_REASON_MAX} className={inputCls} />
             </div>
           )}

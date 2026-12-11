@@ -12,7 +12,7 @@ import { EventStatusControls } from './EventStatusControls'
 import { FINE_AMOUNT, FINE_KIND_NOUN, RSVP_LABEL, canPickUpdateLater, type FineReason } from '@/lib/fines'
 import { useLateChangeConfirm } from './LateChangeConfirm'
 import { UPDATE_LATER_CLOSED } from './RsvpButtons'
-import { OutReason } from './OutReason'
+import { AttendanceNote } from './AttendanceNote'
 import { AttendanceEditor } from './AttendanceEditor'
 import { RespondBy } from './RespondBy'
 import { FormError, inputCls, labelCls } from './form'
@@ -148,7 +148,7 @@ function buildBreakdown(
   const noResponse = roster.filter((p) => !respondedIds.has(p.id))
 
   return [
-    { label: 'Attending', players: groups.attending.map((p) => ({ id: p.id, name: preferredName(p), at: p.at })) },
+    { label: 'Attending', players: groups.attending.map((p) => ({ id: p.id, name: preferredName(p), at: p.at, reason: p.reason })) },
     { label: RSVP_LABEL.maybe, players: groups.maybe.map((p) => ({ id: p.id, name: preferredName(p), at: p.at })) },
     { label: 'Not attending', players: groups.not_attending.map((p) => ({ id: p.id, name: preferredName(p), at: p.at, reason: p.reason })) },
     { label: NO_REPLY, players: noResponse.map((p) => ({ id: p.id, name: preferredName(p) })) },
@@ -246,7 +246,9 @@ export function EventDetailModal({
   const endIso = eventEnd(currentItem)
   const editEnd = endIso ? toTimeLocal(endIso) : ''
   const sessionAttendance = localAttendance ?? attendanceBySession[sessionId] ?? []
-  const myReason = sessionAttendance.find((a) => a.player_id === myPlayerId)?.reason
+  // My saved note belongs to my saved answer: after I change it locally the database clears it
+  const myRow = sessionAttendance.find((a) => a.player_id === myPlayerId)
+  const myReason = myRow && myRow.status === localMyStatus ? myRow.reason : null
   const breakdown = buildBreakdown(sessionAttendance, roster)
   const noReply = breakdown.find((g) => g.label === NO_REPLY)?.players ?? []
   // Reply times: open seasons only (archived ones carry import times)
@@ -629,11 +631,14 @@ export function EventDetailModal({
                   </button>
                 ))}
               </div>
-              {localMyStatus === 'not_attending' && (
-                <OutReason
-                  key={myReason ?? ''}
+              {(localMyStatus === 'attending' || localMyStatus === 'not_attending') && (
+                <AttendanceNote
+                  key={`${localMyStatus}-${myReason ?? ''}`}
                   sessionId={sessionId}
                   kind={kind}
+                  status={localMyStatus}
+                  start={dateStr}
+                  now={now}
                   initial={myReason}
                   disabled={respondingId === sessionId}
                   className="mt-2"
@@ -671,7 +676,7 @@ export function EventDetailModal({
                                 {fineReason === 'late_change' ? 'Late change' : 'Late'}
                               </span>
                             ))}
-                            {/* Why they're out — optional, everyone sees it */}
+                            {/* Their note — why they're out, or on I'm in e.g. "15 min late". Optional, everyone sees it */}
                             {reason && <span className={`liga-out-reason-text ml-1.5 ${fined?.[id]?.length ? 'text-red-300' : 'text-slate-500'}`}>· {reason}</span>}
                           </span>
                           {/* When they gave this answer — open seasons only (archived ones carry import times) */}
