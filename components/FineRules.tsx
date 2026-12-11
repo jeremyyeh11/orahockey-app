@@ -52,8 +52,8 @@ export function FineRules() {
             `What gets you fined ($${FINE_AMOUNT} each)`,
             list([
               <><span className="font-semibold text-white">Late reply</span> — replying after the Reply by deadline, or not replying at all. Your first reply is the one that counts.</>,
-              <><span className="font-semibold text-white">Late change</span> — changing your RSVP within 24h of the start without telling the coaching committee.</>,
-              <><span className="font-semibold text-white">Still on {RSVP_LABEL.maybe}</span> — counts as a late reply if you haven’t picked In or Out by 24h before the start (or by the initial deadline, if that’s later).</>,
+              <><span className="font-semibold text-white">Late change</span> — backing out (from {RSVP_LABEL.attending} to {RSVP_LABEL.not_attending}) within 24h of the start, or after the Reply by if that’s later. Switching to {RSVP_LABEL.attending} is always free, and back in before the start means no fine. Tell the coaching committee too.</>,
+              <><span className="font-semibold text-white">Still on {RSVP_LABEL.maybe}</span> — counts as a late reply if you haven’t picked In or Out by 24h before the start (or by the initial deadline, if that’s later). From then on {RSVP_LABEL.maybe} can’t be picked.</>,
               'At most one fine per person per match, training, event or poll.',
             ])
           )}
